@@ -35,14 +35,14 @@ const createRules = [
   body('panelists').optional().isArray(),
   body('panelists.*.panelist_id').optional().isInt({ min: 1 }),
   body('panelists.*.role').optional().isIn(PANEL_ROLES).withMessage('Panel role must be chairperson or member'),
-  body('group_ids').optional().isArray(),
+  body('group_ids').optional().isArray({ max: 1 }).withMessage('Only one group can be assigned per defense schedule.'),
   body('group_ids.*').optional().isInt({ min: 1 }),
 ];
 
 const updateRules = [
   param('id').isInt({ min: 1 }),
   body('venue_id').optional({ nullable: true }).isInt({ min: 1 }),
-  body('defense_type').optional().isIn(DEFENSE_TYPES).withMessage('defense_type must be "proposal" or "final"'),
+  body('defense_type').optional().isIn(DEFENSE_TYPES).withMessage('defense_type must be "proposal", "outline", "pre-final", or "final"'),
   body('scheduled_date').optional().isDate(),
   body('time_slots').optional().isArray({ min: 1, max: 1 }),
   body('time_slots.*').optional().isIn(ALL_SLOTS),
@@ -50,7 +50,7 @@ const updateRules = [
   body('panelists').optional().isArray(),
   body('panelists.*.panelist_id').optional().isInt({ min: 1 }),
   body('panelists.*.role').optional().isIn(PANEL_ROLES).withMessage('Panel role must be chairperson or member'),
-  body('group_ids').optional().isArray(),
+  body('group_ids').optional().isArray({ max: 1 }).withMessage('Only one group can be assigned per defense schedule.'),
   body('group_ids.*').optional().isInt({ min: 1 }),
 ];
 
@@ -66,7 +66,7 @@ const autoScheduleStatusRules = [
 ];
 
 const eligibleGroupsRules = [
-  query('defense_type').isIn(DEFENSE_TYPES).withMessage('defense_type must be "proposal" or "final"'),
+  query('defense_type').isIn(DEFENSE_TYPES).withMessage('defense_type must be "proposal", "outline", "pre-final", or "final"'),
 ];
 
 const autoScheduleRules = [
@@ -81,7 +81,14 @@ const autoScheduleRules = [
   body('panelist_ids.*').optional().isInt({ min: 1 }),
 ];
 
+const monitoringRules = [
+  query('search').optional().isString().trim(),
+  query('department_id').optional().isInt({ min: 1 }),
+  query('school_year').optional().isString().trim(),
+  query('defense_type').optional().isIn(DEFENSE_TYPES),
+];
+
 module.exports = {
   listRules, calendarRules, createRules, updateRules, statusRules, idRules,
-  autoScheduleStatusRules, eligibleGroupsRules, autoScheduleRules,
+  autoScheduleStatusRules, eligibleGroupsRules, autoScheduleRules, monitoringRules,
 };

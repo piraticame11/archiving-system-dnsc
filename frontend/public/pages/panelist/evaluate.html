@@ -194,7 +194,7 @@
 
           <!-- Overall decision -->
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Overall Decision <span class="text-gray-400 font-normal">(shown to the instructor and the group)</span></label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Overall Decision <span class="text-gray-400 font-normal">(shown to the research adviser and the group)</span></label>
             <select id="decision-select" class="form-input">
               <option value="">— Select decision —</option>
               <option value="approved">Approved</option>
@@ -266,7 +266,7 @@
           <div id="single-rubric-form"></div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Overall Decision <span class="text-gray-400 font-normal">(shown to the instructor and the group)</span></label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Overall Decision <span class="text-gray-400 font-normal">(shown to the research adviser and the group)</span></label>
             <select id="single-decision-select" class="form-input">
               <option value="">— Select decision —</option>
               <option value="approved">Approved</option>
@@ -400,6 +400,7 @@
 
     function buildRubricSectionHTML(group, prefix) {
       const items = criteria.filter(c => c.rubric_group === group);
+      const groupMax = Math.round(items.reduce((sum, c) => sum + Number(c.max_score), 0) * 10) / 10;
       const rows = items.map(c => `
         <div class="flex items-start justify-between gap-3 py-2.5 border-b border-gray-100 last:border-0">
           <div class="flex-1 min-w-0 pr-2">
@@ -420,9 +421,9 @@
         <div class="border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
           <div class="flex items-center justify-between mb-2 pb-2 border-b border-gray-100">
             <h3 class="text-sm font-bold text-gray-800">${rubricLabel(group)}</h3>
-            <p class="text-xs font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded">Total: <span id="${prefix}-total-${group}">0</span> / 100</p>
+            <p class="text-xs font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded">Total: <span id="${prefix}-total-${group}">0</span> / ${groupMax || 100}</p>
           </div>
-          ${rows}
+          ${rows || '<p class="text-xs text-gray-400 py-2">No criteria configured for this rubric.</p>'}
         </div>`;
     }
 
@@ -505,10 +506,15 @@
     function renderSubmittedRubric(containerId, ev) {
       const container = document.getElementById(containerId);
       if (!ev.scores || !ev.scores.length) { container.innerHTML = ''; return; }
-      const scoreMap = {};
-      ev.scores.forEach(s => { scoreMap[s.criteria_id] = s.raw_score; });
       const section = (group, total) => {
-        const items = criteria.filter(c => c.rubric_group === group);
+        const scoredItems = ev.scores.filter(s => s.rubric_group === group);
+        const fallbackItems = criteria.filter(c => c.rubric_group === group);
+        const scoreMap = {};
+        ev.scores.forEach(s => { scoreMap[s.criteria_id] = s.raw_score; });
+        const items = scoredItems.length
+          ? scoredItems.map(s => ({ id: s.criteria_id, name: s.criteria_name || 'Criterion', max_score: s.max_score || 0 }))
+          : fallbackItems;
+        const groupMax = Math.round(items.reduce((sum, c) => sum + Number(c.max_score), 0) * 10) / 10;
         const rows = items.map(c => `
           <div class="flex items-center justify-between text-sm py-1">
             <span class="text-gray-600">${escHtml(c.name)}</span>
@@ -518,7 +524,7 @@
           <div class="border border-gray-200 rounded-lg p-3 mb-2">
             <div class="flex items-center justify-between mb-1">
               <p class="text-xs font-bold text-gray-700">${rubricLabel(group)}</p>
-              <p class="text-xs font-semibold text-primary-700">${total != null ? total : '–'} / 100</p>
+              <p class="text-xs font-semibold text-primary-700">${total != null ? total : '–'} / ${groupMax || 100}</p>
             </div>
             ${rows}
           </div>`;

@@ -270,6 +270,43 @@ async function checkVenueConflict(venue_id, scheduled_date, time_slots, excludeI
   return null;
 }
 
+/* ─── group conflict & single-group checks ──────────────────────────── */
+function validateSingleGroup(group_ids) {
+  if (group_ids === undefined) return [];
+  if (!Array.isArray(group_ids)) {
+    const err = new Error('group_ids must be an array.');
+    err.status = 400;
+    throw err;
+  }
+  const uniqueIds = [...new Set(group_ids.map(Number).filter(Boolean))];
+  if (group_ids.length > 1 || uniqueIds.length > 1) {
+    const err = new Error('Only one group can be assigned per defense schedule.');
+    err.status = 400;
+    throw err;
+  }
+  return uniqueIds;
+}
+
+async function checkGroupConflict(groupIds, scheduled_date, time_slots, excludeId = 0) {
+  if (!groupIds.length || !time_slots.length) return null;
+
+  const [rows] = await db.query(
+    `SELECT ds.id, ds.time_slots, tg.name AS group_name
+     FROM schedule_groups sg
+     JOIN defense_schedules ds ON sg.schedule_id = ds.id
+     JOIN thesis_groups tg     ON sg.group_id = tg.id
+     WHERE sg.group_id IN (?) AND ds.scheduled_date = ? AND ds.id != ? AND ds.status != 'cancelled'`,
+    [groupIds, scheduled_date, excludeId]
+  );
+
+  for (const row of rows) {
+    const existing = parseSlots(row.time_slots);
+    const overlap  = time_slots.some(s => existing.some(e => slotsOverlap(s, e)));
+    if (overlap) return row;
+  }
+  return null;
+}
+
 /* ─── sync groups ───────────────────────────────────────────────────── */
 async function syncGroups(scheduleId, group_ids, conn = db) {
   await conn.query(`DELETE FROM schedule_groups WHERE schedule_id = ?`, [scheduleId]);
@@ -357,12 +394,20 @@ async function createSchedule({ venue_id, defense_type, scheduled_date, time_slo
   }
 
   const panelList = Array.isArray(panelists) ? panelists : [];
+  const cleanGroupIds = validateSingleGroup(group_ids);
   validateSlotsForType(defense_type, time_slots);
   validatePanelComposition(panelList);
 
   const conflict = await checkVenueConflict(venue_id, scheduled_date, time_slots);
   if (conflict) {
     const err = new Error('This venue already has a schedule that overlaps the selected timeslots.');
+    err.status = 409;
+    throw err;
+  }
+
+  const groupConflict = await checkGroupConflict(cleanGroupIds, scheduled_date, time_slots);
+  if (groupConflict) {
+    const err = new Error(`${groupConflict.group_name || 'This group'} already has an overlapping defense schedule on the selected date and timeslot.`);
     err.status = 409;
     throw err;
   }
@@ -385,8 +430,8 @@ async function createSchedule({ venue_id, defense_type, scheduled_date, time_slo
       await syncPanelists(scheduleId, panelList, conn);
     }
 
-    if (Array.isArray(group_ids) && group_ids.length) {
-      await syncGroups(scheduleId, group_ids, conn);
+    if (cleanGroupIds.length) {
+      await syncGroups(scheduleId, cleanGroupIds, conn);
     }
 
     await conn.commit();
@@ -431,10 +476,21 @@ async function updateSchedule(id, { venue_id, defense_type, scheduled_date, time
   if (panelists !== undefined) {
     validatePanelComposition(Array.isArray(panelists) ? panelists : []);
   }
+  const cleanGroupIds = group_ids !== undefined ? validateSingleGroup(group_ids) : undefined;
+  const effectiveGroupIds = cleanGroupIds !== undefined
+    ? cleanGroupIds
+    : (current.groups || []).map(g => g.id);
 
   const conflict = await checkVenueConflict(newVenueId, newDate, newSlots, id);
   if (conflict) {
     const err = new Error('This venue already has a schedule that overlaps the selected timeslots.');
+    err.status = 409;
+    throw err;
+  }
+
+  const groupConflict = await checkGroupConflict(effectiveGroupIds, newDate, newSlots, id);
+  if (groupConflict) {
+    const err = new Error(`${groupConflict.group_name || 'This group'} already has an overlapping defense schedule on the selected date and timeslot.`);
     err.status = 409;
     throw err;
   }
@@ -463,8 +519,8 @@ async function updateSchedule(id, { venue_id, defense_type, scheduled_date, time
       await syncPanelists(id, panelists, conn);
     }
 
-    if (Array.isArray(group_ids)) {
-      await syncGroups(id, group_ids, conn);
+    if (cleanGroupIds !== undefined) {
+      await syncGroups(id, cleanGroupIds, conn);
     }
 
     await conn.commit();
@@ -870,11 +926,289 @@ async function autoSchedule({ defense_type, group_ids, venue_ids, panelist_ids, 
   return { scheduled, failed };
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   STUDENT DEFENSE MONITORING (Proposal -> Outline -> Pre-Final -> Final)
+   ═══════════════════════════════════════════════════════════════════════ */
+const DEFENSE_STAGES = ['proposal', 'outline', 'pre-final', 'final'];
+const STAGE_LABELS = {
+  proposal:    'Proposal',
+  outline:     'Outline',
+  'pre-final': 'Pre-Final',
+  final:       'Final',
+};
+
+async function getDefenseMonitoring({
+  search,
+  department_id,
+  school_year,
+  defense_type,
+  adviser_user_id,
+  include_scores = false,
+} = {}) {
+  const [departments] = await db.query(
+    `SELECT id, code, name FROM departments ORDER BY code ASC, name ASC`
+  );
+
+  const conditions = ['tg.deleted_at IS NULL'];
+  const params = [];
+
+  if (adviser_user_id) {
+    conditions.push(`(tg.instructor_id = ? OR (tg.adviser_id = ? AND tg.adviser_status = 'approved'))`);
+    params.push(adviser_user_id, adviser_user_id);
+  }
+
+  if (department_id) {
+    conditions.push('tg.department_id = ?');
+    params.push(department_id);
+  }
+
+  if (school_year) {
+    conditions.push('tg.school_year = ?');
+    params.push(school_year);
+  }
+
+  if (search) {
+    const s = `%${search}%`;
+    conditions.push(`(
+      tg.name LIKE ? OR tg.title LIKE ? OR tg.set_name LIKE ?
+      OR d.code LIKE ? OR d.name LIKE ?
+      OR CONCAT(l.first_name, ' ', l.last_name) LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM group_members gm2
+        LEFT JOIN users u2 ON gm2.student_id = u2.id
+        WHERE gm2.group_id = tg.id AND (
+          gm2.name LIKE ?
+          OR u2.first_name LIKE ?
+          OR u2.last_name LIKE ?
+          OR CONCAT(u2.first_name, ' ', u2.last_name) LIKE ?
+          OR u2.student_number LIKE ?
+        )
+      )
+    )`);
+    params.push(s, s, s, s, s, s, s, s, s, s, s);
+  }
+
+  if (defense_type) {
+    conditions.push(`EXISTS (
+      SELECT 1 FROM schedule_groups sgf
+      JOIN defense_schedules dsf ON sgf.schedule_id = dsf.id
+      WHERE sgf.group_id = tg.id AND dsf.defense_type = ? AND dsf.status != 'cancelled'
+    )`);
+    params.push(defense_type);
+  }
+
+  const [groupRows] = await db.query(
+    `SELECT tg.id, tg.name, tg.title, tg.type, tg.school_year, tg.set_name,
+            tg.department_id, tg.leader_id, tg.adviser_id, tg.instructor_id, tg.adviser_status,
+            d.code AS department_code, d.name AS department_name,
+            CONCAT(l.first_name, ' ', l.last_name) AS leader_name,
+            CONCAT(adv.first_name, ' ', adv.last_name) AS adviser_name,
+            CONCAT(inst.first_name, ' ', inst.last_name) AS instructor_name
+     FROM thesis_groups tg
+     JOIN departments d   ON tg.department_id = d.id
+     JOIN users l         ON tg.leader_id     = l.id
+     LEFT JOIN users adv  ON tg.adviser_id    = adv.id
+     LEFT JOIN users inst ON tg.instructor_id = inst.id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY d.code ASC, tg.school_year DESC, tg.name ASC`,
+    params
+  );
+
+  const groupIds = groupRows.map(g => g.id);
+  const membersByGroup = {};
+  const schedulesByGroup = {};
+  const panelistsBySchedule = {};
+  const evalsBySchedGroup = {};
+
+  if (groupIds.length) {
+    const [memberRows] = await db.query(
+      `SELECT gm.id, gm.group_id, gm.student_id,
+              COALESCE(CONCAT(u.first_name, ' ', u.last_name), gm.name) AS name,
+              u.student_number, u.email
+       FROM group_members gm
+       LEFT JOIN users u ON gm.student_id = u.id
+       WHERE gm.group_id IN (?)
+       ORDER BY gm.joined_at ASC, gm.id ASC`,
+      [groupIds]
+    );
+    memberRows.forEach(m => {
+      if (!membersByGroup[m.group_id]) membersByGroup[m.group_id] = [];
+      membersByGroup[m.group_id].push(m);
+    });
+
+    const [schedRows] = await db.query(
+      `SELECT sg.group_id, ds.id AS schedule_id, ds.defense_type, ds.scheduled_date,
+              ds.time_slots, ds.status, ds.notes, ds.venue_id, v.name AS venue_name
+       FROM schedule_groups sg
+       JOIN defense_schedules ds ON sg.schedule_id = ds.id
+       LEFT JOIN venues v        ON ds.venue_id = v.id
+       WHERE sg.group_id IN (?)
+       ORDER BY FIELD(ds.status, 'completed', 'scheduled', 'rescheduled', 'cancelled'),
+                ds.scheduled_date DESC, ds.id DESC`,
+      [groupIds]
+    );
+
+    const scheduleIds = [...new Set(schedRows.map(s => s.schedule_id))];
+    schedRows.forEach(s => {
+      if (!schedulesByGroup[s.group_id]) schedulesByGroup[s.group_id] = [];
+      schedulesByGroup[s.group_id].push({
+        ...s,
+        time_slots: parseSlots(s.time_slots),
+      });
+    });
+
+    if (scheduleIds.length) {
+      const [panelRows] = await db.query(
+        `SELECT sp.schedule_id, sp.panelist_id, sp.role_label,
+                CONCAT(u.first_name, ' ', u.last_name) AS full_name
+         FROM schedule_panelists sp
+         JOIN users u ON sp.panelist_id = u.id
+         WHERE sp.schedule_id IN (?)
+         ORDER BY FIELD(sp.role_label, 'chairperson', 'industry_panelist', 'member')`,
+        [scheduleIds]
+      );
+      panelRows.forEach(p => {
+        if (!panelistsBySchedule[p.schedule_id]) panelistsBySchedule[p.schedule_id] = [];
+        panelistsBySchedule[p.schedule_id].push(p);
+      });
+
+      const [evalRows] = await db.query(
+        `SELECT e.id, e.schedule_id, e.group_id, e.panelist_id, e.status, e.decision,
+                e.research_output_score, e.oral_presentation_score, e.remarks, e.submitted_at,
+                sp.role_label
+         FROM evaluations e
+         LEFT JOIN schedule_panelists sp ON sp.schedule_id = e.schedule_id AND sp.panelist_id = e.panelist_id
+         WHERE e.schedule_id IN (?) AND (e.group_id IN (?) OR e.group_id IS NULL)`,
+        [scheduleIds, groupIds]
+      );
+      evalRows.forEach(ev => {
+        const key = `${ev.schedule_id}|${ev.group_id || 'any'}`;
+        if (!evalsBySchedGroup[key]) evalsBySchedGroup[key] = [];
+        evalsBySchedGroup[key].push(ev);
+      });
+    }
+  }
+
+  const programMap = new Map();
+  departments.forEach(d => {
+    programMap.set(d.id, {
+      id: d.id,
+      code: d.code,
+      name: d.name,
+      group_count: 0,
+      stage_counts: { proposal: 0, outline: 0, 'pre-final': 0, final: 0 },
+    });
+  });
+
+  const groups = groupRows.map(g => {
+    const members = (membersByGroup[g.id] || []).map(m => ({
+      ...m,
+      is_leader: m.student_id != null && m.student_id === g.leader_id,
+    }));
+    const scheds = schedulesByGroup[g.id] || [];
+    const stages = {};
+
+    let highestStage = null;
+    for (const stageKey of DEFENSE_STAGES) {
+      const stageScheds = scheds.filter(s => s.defense_type === stageKey);
+      const primary = stageScheds.find(s => s.status !== 'cancelled') || stageScheds[0] || null;
+      if (!primary) {
+        stages[stageKey] = {
+          defense_type: stageKey,
+          label: STAGE_LABELS[stageKey],
+          status: 'not_scheduled',
+          schedule_id: null,
+          scheduled_date: null,
+          time_slots: [],
+          venue_name: null,
+          panelists: [],
+          decision: null,
+          submitted_evals: 0,
+          total_panelists: 0,
+        };
+        continue;
+      }
+
+      const panelists = panelistsBySchedule[primary.schedule_id] || [];
+      const evals = (evalsBySchedGroup[`${primary.schedule_id}|${g.id}`] || [])
+        .concat(evalsBySchedGroup[`${primary.schedule_id}|any`] || []);
+      const submittedEvals = evals.filter(e => e.status === 'submitted');
+      const chairEval = submittedEvals.find(e => e.role_label === 'chairperson') || null;
+
+      let avgRo = null;
+      let avgOp = null;
+      if (include_scores && submittedEvals.length) {
+        const roVals = submittedEvals.map(e => Number(e.research_output_score)).filter(n => !Number.isNaN(n));
+        const opVals = submittedEvals.map(e => Number(e.oral_presentation_score)).filter(n => !Number.isNaN(n));
+        if (roVals.length) avgRo = Math.round((roVals.reduce((a, b) => a + b, 0) / roVals.length) * 100) / 100;
+        if (opVals.length) avgOp = Math.round((opVals.reduce((a, b) => a + b, 0) / opVals.length) * 100) / 100;
+      }
+
+      const stageObj = {
+        defense_type: stageKey,
+        label: STAGE_LABELS[stageKey],
+        status: primary.status,
+        schedule_id: primary.schedule_id,
+        scheduled_date: primary.scheduled_date,
+        time_slots: primary.time_slots,
+        venue_name: primary.venue_name,
+        panelists,
+        decision: chairEval ? chairEval.decision : null,
+        submitted_evals: submittedEvals.length,
+        total_panelists: panelists.length,
+      };
+      if (include_scores) {
+        stageObj.avg_research_output_score = avgRo;
+        stageObj.avg_oral_presentation_score = avgOp;
+      }
+      stages[stageKey] = stageObj;
+
+      if (primary.status !== 'cancelled') {
+        highestStage = {
+          stage: stageKey,
+          label: STAGE_LABELS[stageKey],
+          status: primary.status,
+          decision: stageObj.decision,
+        };
+      }
+    }
+
+    const prog = programMap.get(g.department_id);
+    if (prog) {
+      prog.group_count += 1;
+      for (const stageKey of DEFENSE_STAGES) {
+        if (stages[stageKey].status !== 'not_scheduled' && stages[stageKey].status !== 'cancelled') {
+          prog.stage_counts[stageKey] += 1;
+        }
+      }
+    }
+
+    return {
+      ...g,
+      members,
+      member_names: members.map(m => m.name).filter(Boolean).join(', '),
+      stages,
+      current_stage: highestStage || {
+        stage: null,
+        label: 'Not Scheduled',
+        status: 'not_scheduled',
+        decision: null,
+      },
+    };
+  });
+
+  return {
+    programs: [...programMap.values()],
+    groups,
+  };
+}
+
 module.exports = {
   listSchedules, getCalendar, getById,
   createSchedule, updateSchedule, updateStatus, deleteSchedule,
   uploadMinutes, getMinutesFile,
   isAutoSchedulingEnabled, setAutoSchedulingEnabled,
   getEligibleGroupsForAutoSchedule, autoSchedule,
+  getDefenseMonitoring,
   SLOTS_BY_TYPE,
 };

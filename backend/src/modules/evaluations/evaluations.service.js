@@ -18,20 +18,101 @@ const BASE_SELECT = `
 const DECISIONS = ['approved', 'major_revisions', 'minor_revisions'];
 
 /* ─── rubric criteria (Research Output + Oral Presentation) ──────────── */
-async function listCriteria() {
+async function listCriteria({ includeInactive = false } = {}) {
+  const where = includeInactive ? '' : 'WHERE is_active = 1';
   const [rows] = await db.query(
-    `SELECT id, rubric_group, name, description, max_score, weight, sort_order
+    `SELECT id, defense_type, rubric_group, name, description, max_score, weight, sort_order, is_active
      FROM evaluation_criteria
-     WHERE is_active = 1
-     ORDER BY rubric_group ASC, sort_order ASC`
+     ${where}
+     ORDER BY rubric_group ASC, sort_order ASC, id ASC`
   );
   return rows;
+}
+
+async function createCriterion({ rubric_group, name, description, max_score, sort_order }) {
+  let order = sort_order;
+  if (order === undefined || order === null) {
+    const [[row]] = await db.query(
+      'SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM evaluation_criteria WHERE rubric_group = ?',
+      [rubric_group]
+    );
+    order = row ? row.next_order : 1;
+  }
+  const scoreVal = Number(max_score);
+  const [result] = await db.query(
+    `INSERT INTO evaluation_criteria
+       (defense_type, rubric_group, name, description, max_score, weight, sort_order, is_active)
+     VALUES ('proposal', ?, ?, ?, ?, ?, ?, 1)`,
+    [rubric_group, name.trim(), description ? description.trim() : null, scoreVal, scoreVal, order]
+  );
+  const [[created]] = await db.query(
+    `SELECT id, defense_type, rubric_group, name, description, max_score, weight, sort_order, is_active
+     FROM evaluation_criteria WHERE id = ?`,
+    [result.insertId]
+  );
+  return created;
+}
+
+async function updateCriterion(criteriaId, fields) {
+  const [[existing]] = await db.query(
+    'SELECT id FROM evaluation_criteria WHERE id = ?',
+    [criteriaId]
+  );
+  if (!existing) throw Object.assign(new Error('Rubric criterion not found'), { statusCode: 404 });
+
+  const updates = {};
+  if (fields.rubric_group !== undefined) updates.rubric_group = fields.rubric_group;
+  if (fields.name         !== undefined) updates.name         = fields.name.trim();
+  if (fields.description  !== undefined) updates.description  = fields.description ? fields.description.trim() : null;
+  if (fields.max_score    !== undefined) {
+    updates.max_score = Number(fields.max_score);
+    updates.weight    = Number(fields.max_score);
+  }
+  if (fields.sort_order   !== undefined) updates.sort_order   = parseInt(fields.sort_order, 10);
+  if (fields.is_active    !== undefined) updates.is_active    = fields.is_active ? 1 : 0;
+
+  if (Object.keys(updates).length) {
+    const set = Object.keys(updates).map(k => `${k} = ?`).join(', ');
+    await db.query(`UPDATE evaluation_criteria SET ${set} WHERE id = ?`, [...Object.values(updates), criteriaId]);
+  }
+
+  const [[updated]] = await db.query(
+    `SELECT id, defense_type, rubric_group, name, description, max_score, weight, sort_order, is_active
+     FROM evaluation_criteria WHERE id = ?`,
+    [criteriaId]
+  );
+  return updated;
+}
+
+async function deleteCriterion(criteriaId) {
+  const [[existing]] = await db.query(
+    'SELECT id FROM evaluation_criteria WHERE id = ?',
+    [criteriaId]
+  );
+  if (!existing) throw Object.assign(new Error('Rubric criterion not found'), { statusCode: 404 });
+
+  const [[{ cnt }]] = await db.query(
+    'SELECT COUNT(*) AS cnt FROM scores WHERE criteria_id = ?',
+    [criteriaId]
+  );
+  if (cnt > 0) {
+    await db.query('UPDATE evaluation_criteria SET is_active = 0 WHERE id = ?', [criteriaId]);
+    return { id: criteriaId, deactivated: true, deleted: false };
+  }
+  await db.query('DELETE FROM evaluation_criteria WHERE id = ?', [criteriaId]);
+  return { id: criteriaId, deactivated: false, deleted: true };
 }
 
 async function attachScores(evaluation) {
   if (!evaluation) return evaluation;
   const [rows] = await db.query(
-    'SELECT criteria_id, raw_score FROM scores WHERE evaluation_id = ?',
+    `SELECT s.criteria_id, s.raw_score,
+            ec.rubric_group, ec.name AS criteria_name, ec.description AS criteria_description,
+            ec.max_score, ec.weight, ec.sort_order
+     FROM scores s
+     JOIN evaluation_criteria ec ON s.criteria_id = ec.id
+     WHERE s.evaluation_id = ?
+     ORDER BY ec.rubric_group ASC, ec.sort_order ASC, ec.id ASC`,
     [evaluation.id]
   );
   evaluation.scores = rows;
@@ -39,33 +120,64 @@ async function attachScores(evaluation) {
 }
 
 /* ─── list ─────────────────────────────────────────────────────────── */
-async function listEvaluations({ panelist_id, schedule_id, status, page, limit }) {
+async function listEvaluations({ panelist_id, schedule_id, group_id, department_id, defense_type, search, status, page, limit }) {
   const offset     = (page - 1) * limit;
   const conditions = [];
   const params     = [];
 
-  if (panelist_id)  { conditions.push('e.panelist_id = ?');  params.push(panelist_id); }
-  if (schedule_id)  { conditions.push('e.schedule_id = ?');  params.push(schedule_id); }
-  if (status)       { conditions.push('e.status = ?');       params.push(status); }
+  if (panelist_id)   { conditions.push('e.panelist_id = ?');   params.push(panelist_id); }
+  if (schedule_id)   { conditions.push('e.schedule_id = ?');   params.push(schedule_id); }
+  if (group_id)      { conditions.push('COALESCE(e.group_id, sg_fb.group_id, ts.group_id) = ?'); params.push(group_id); }
+  if (department_id) { conditions.push('tg.department_id = ?'); params.push(department_id); }
+  if (defense_type)  { conditions.push('ds.defense_type = ?'); params.push(defense_type); }
+  if (status)        { conditions.push('e.status = ?');        params.push(status); }
+  if (search) {
+    const s = `%${search}%`;
+    conditions.push(`(
+      tg.name LIKE ? OR tg.title LIKE ? OR ts.title LIKE ?
+      OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM group_members gm2
+        LEFT JOIN users u2 ON gm2.student_id = u2.id
+        WHERE gm2.group_id = tg.id AND (
+          gm2.name LIKE ? OR CONCAT(u2.first_name, ' ', u2.last_name) LIKE ? OR u2.student_number LIKE ?
+        )
+      )
+    )`);
+    params.push(s, s, s, s, s, s, s);
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const from  = `FROM evaluations e
     JOIN users p                    ON e.panelist_id   = p.id
     JOIN defense_schedules ds       ON e.schedule_id   = ds.id
     LEFT JOIN thesis_submissions ts ON e.submission_id = ts.id
+    LEFT JOIN (
+      SELECT schedule_id, MIN(group_id) AS group_id
+      FROM schedule_groups
+      GROUP BY schedule_id
+    ) sg_fb                         ON sg_fb.schedule_id = e.schedule_id AND e.group_id IS NULL
+    LEFT JOIN thesis_groups tg      ON tg.id = COALESCE(e.group_id, sg_fb.group_id, ts.group_id)
+    LEFT JOIN departments d         ON tg.department_id = d.id
+    LEFT JOIN schedule_panelists sp ON sp.schedule_id = e.schedule_id AND sp.panelist_id = e.panelist_id
     LEFT JOIN venues v              ON ds.venue_id     = v.id
     ${where}`;
 
   const [[{ total }]] = await db.query(`SELECT COUNT(*) AS total ${from}`, params);
   const [rows] = await db.query(
-    `SELECT e.id, e.schedule_id, e.panelist_id, e.submission_id, e.group_id,
-            e.score, e.decision, e.remarks, e.status, e.submitted_at, e.created_at, e.updated_at,
+    `SELECT e.id, e.schedule_id, e.panelist_id, e.submission_id,
+            COALESCE(e.group_id, sg_fb.group_id, ts.group_id) AS group_id,
+            e.score, e.research_output_score, e.oral_presentation_score,
+            e.decision, e.remarks, e.status, e.submitted_at, e.created_at, e.updated_at,
             CONCAT(p.first_name, ' ', p.last_name) AS panelist_name,
-            ds.scheduled_date, ds.time_slots,
+            sp.role_label AS panel_role,
+            ds.defense_type, ds.scheduled_date, ds.time_slots,
+            tg.name AS group_name, tg.title AS group_title, tg.set_name, tg.school_year AS group_school_year,
+            d.id AS department_id, d.code AS department_code, d.name AS department_name,
             ts.title AS submission_title, ts.type AS submission_type, ts.school_year,
             v.name AS venue_name
      ${from}
-     ORDER BY ds.scheduled_date DESC
+     ORDER BY ds.scheduled_date DESC, e.id DESC
      LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
@@ -362,7 +474,175 @@ async function getStudentScores(student_id) {
   return { group, schedules };
 }
 
+/* ─── Research Office: view all students' rubric-based scores ─────────── */
+async function listRubricScoresForAdmin({ search, department_id, defense_type, status } = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (department_id) { conditions.push('tg.department_id = ?'); params.push(department_id); }
+  if (defense_type)  { conditions.push('ds.defense_type = ?');  params.push(defense_type); }
+  if (status)        { conditions.push('e.status = ?');         params.push(status); }
+  if (search) {
+    const s = `%${search}%`;
+    conditions.push(`(
+      tg.name LIKE ? OR tg.title LIKE ? OR ts.title LIKE ?
+      OR CONCAT(p.first_name, ' ', p.last_name) LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM group_members gm2
+        LEFT JOIN users u2 ON gm2.student_id = u2.id
+        WHERE gm2.group_id = tg.id AND (
+          gm2.name LIKE ? OR CONCAT(u2.first_name, ' ', u2.last_name) LIKE ? OR u2.student_number LIKE ?
+        )
+      )
+    )`);
+    params.push(s, s, s, s, s, s, s);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const [evalRows] = await db.query(
+    `SELECT e.id, e.schedule_id, e.panelist_id,
+            COALESCE(e.group_id, sg_fb.group_id, ts.group_id) AS group_id,
+            e.submission_id,
+            e.research_output_score, e.oral_presentation_score,
+            e.decision, e.remarks, e.status, e.submitted_at, e.updated_at,
+            CONCAT(p.first_name, ' ', p.last_name) AS panelist_name,
+            sp.role_label AS panel_role,
+            ds.defense_type, ds.scheduled_date, ds.time_slots, ds.status AS schedule_status,
+            v.name AS venue_name,
+            tg.name AS group_name, tg.title AS group_title, tg.set_name, tg.school_year,
+            d.id AS department_id, d.code AS department_code, d.name AS department_name,
+            ts.title AS submission_title
+     FROM evaluations e
+     JOIN users p                    ON e.panelist_id    = p.id
+     JOIN defense_schedules ds       ON e.schedule_id    = ds.id
+     LEFT JOIN venues v              ON ds.venue_id      = v.id
+     LEFT JOIN thesis_submissions ts ON e.submission_id  = ts.id
+     LEFT JOIN (
+       SELECT schedule_id, MIN(group_id) AS group_id
+       FROM schedule_groups
+       GROUP BY schedule_id
+     ) sg_fb                         ON sg_fb.schedule_id = e.schedule_id AND e.group_id IS NULL
+     LEFT JOIN thesis_groups tg      ON tg.id = COALESCE(e.group_id, sg_fb.group_id, ts.group_id)
+     LEFT JOIN departments d         ON tg.department_id = d.id
+     LEFT JOIN schedule_panelists sp ON sp.schedule_id   = e.schedule_id AND sp.panelist_id = e.panelist_id
+     ${where}
+     ORDER BY ds.scheduled_date DESC, e.schedule_id DESC, FIELD(sp.role_label, 'chairperson', 'industry_panelist', 'member'), e.id ASC`,
+    params
+  );
+
+  const evalIds = evalRows.map(r => r.id);
+  const groupIds = [...new Set(evalRows.map(r => r.group_id).filter(Boolean))];
+  const scoresByEval = {};
+  const membersByGroup = {};
+
+  if (evalIds.length) {
+    const [scoreRows] = await db.query(
+      `SELECT s.evaluation_id, s.criteria_id, s.raw_score,
+              ec.rubric_group, ec.name AS criteria_name, ec.description AS criteria_description,
+              ec.max_score, ec.sort_order
+       FROM scores s
+       JOIN evaluation_criteria ec ON s.criteria_id = ec.id
+       WHERE s.evaluation_id IN (?)
+       ORDER BY ec.rubric_group ASC, ec.sort_order ASC, ec.id ASC`,
+      [evalIds]
+    );
+    scoreRows.forEach(s => {
+      if (!scoresByEval[s.evaluation_id]) scoresByEval[s.evaluation_id] = [];
+      scoresByEval[s.evaluation_id].push(s);
+    });
+  }
+
+  if (groupIds.length) {
+    const [memberRows] = await db.query(
+      `SELECT gm.group_id, gm.student_id,
+              COALESCE(CONCAT(u.first_name, ' ', u.last_name), gm.name) AS name,
+              u.student_number
+       FROM group_members gm
+       LEFT JOIN users u ON gm.student_id = u.id
+       WHERE gm.group_id IN (?)
+       ORDER BY gm.joined_at ASC, gm.id ASC`,
+      [groupIds]
+    );
+    memberRows.forEach(m => {
+      if (!membersByGroup[m.group_id]) membersByGroup[m.group_id] = [];
+      membersByGroup[m.group_id].push(m);
+    });
+  }
+
+  const sessionMap = new Map();
+  for (const row of evalRows) {
+    const key = `${row.schedule_id}|${row.group_id || 'legacy'}`;
+    if (!sessionMap.has(key)) {
+      const members = row.group_id ? (membersByGroup[row.group_id] || []) : [];
+      sessionMap.set(key, {
+        schedule_id:      row.schedule_id,
+        group_id:         row.group_id,
+        group_name:       row.group_name || row.submission_title || `Schedule #${row.schedule_id}`,
+        group_title:      row.group_title || row.submission_title || null,
+        set_name:         row.set_name || null,
+        school_year:      row.school_year || null,
+        department_id:    row.department_id || null,
+        department_code:  row.department_code || null,
+        department_name:  row.department_name || null,
+        members,
+        member_names:     members.map(m => m.name).filter(Boolean).join(', '),
+        defense_type:     row.defense_type,
+        scheduled_date:   row.scheduled_date,
+        time_slots:       parseSlots(row.time_slots),
+        venue_name:       row.venue_name || null,
+        schedule_status:  row.schedule_status,
+        chairperson_decision: null,
+        submitted_count:  0,
+        total_evaluations: 0,
+        avg_research_output_score:   null,
+        avg_oral_presentation_score: null,
+        evaluations: [],
+      });
+    }
+
+    const session = sessionMap.get(key);
+    const evObj = {
+      id:                      row.id,
+      panelist_id:             row.panelist_id,
+      panelist_name:           row.panelist_name,
+      panel_role:              row.panel_role,
+      status:                  row.status,
+      decision:                row.decision,
+      remarks:                 row.remarks,
+      research_output_score:   row.research_output_score != null ? Number(row.research_output_score) : null,
+      oral_presentation_score: row.oral_presentation_score != null ? Number(row.oral_presentation_score) : null,
+      submitted_at:            row.submitted_at,
+      scores:                  scoresByEval[row.id] || [],
+    };
+    session.evaluations.push(evObj);
+    session.total_evaluations += 1;
+    if (row.status === 'submitted') {
+      session.submitted_count += 1;
+      if (row.panel_role === 'chairperson' && row.decision) {
+        session.chairperson_decision = row.decision;
+      }
+    }
+  }
+
+  const sessions = [...sessionMap.values()].map(s => {
+    const submitted = s.evaluations.filter(e => e.status === 'submitted');
+    const roVals = submitted.map(e => e.research_output_score).filter(v => v != null && !Number.isNaN(v));
+    const opVals = submitted.map(e => e.oral_presentation_score).filter(v => v != null && !Number.isNaN(v));
+    if (roVals.length) {
+      s.avg_research_output_score = Math.round((roVals.reduce((a, b) => a + b, 0) / roVals.length) * 100) / 100;
+    }
+    if (opVals.length) {
+      s.avg_oral_presentation_score = Math.round((opVals.reduce((a, b) => a + b, 0) / opVals.length) * 100) / 100;
+    }
+    return s;
+  });
+
+  return sessions;
+}
+
 module.exports = {
-  listEvaluations, getById, getByScheduleAndPanelist, upsertEvaluation,
+  listEvaluations, listRubricScoresForAdmin, getById, getByScheduleAndPanelist, upsertEvaluation,
   getStudentScores, getChairpersonDecision, listCriteria,
+  createCriterion, updateCriterion, deleteCriterion,
 };

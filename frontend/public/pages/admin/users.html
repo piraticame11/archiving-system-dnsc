@@ -63,7 +63,7 @@
       <select id="f-role" class="form-input w-auto text-sm py-2">
         <option value="">All Roles</option>
         <option value="student">Student</option>
-        <option value="instructor">Instructor</option>
+        <option value="instructor">Research Adviser</option>
         <option value="panelist">Panelist</option>
         <option value="admin">Admin</option>
       </select>
@@ -210,7 +210,7 @@
         <select id="create-role" class="form-input text-sm py-2" onchange="handleCreateRoleChange()">
           <option value="">— Select Role —</option>
           <option value="student">Student</option>
-          <option value="instructor">Instructor</option>
+          <option value="instructor">Research Adviser</option>
           <option value="panelist">Panelist</option>
           <option value="admin">Admin</option>
         </select>
@@ -265,10 +265,10 @@
     let allUsers     = [];
 
     const ROLE_CONFIG = {
-      student:    { label: 'Student',    bg: 'bg-blue-100',    text: 'text-blue-700'    },
-      instructor: { label: 'Instructor', bg: 'bg-indigo-100',  text: 'text-indigo-700'  },
-      panelist:   { label: 'Panelist',   bg: 'bg-orange-100',  text: 'text-orange-700'  },
-      admin:      { label: 'Admin',      bg: 'bg-primary-100', text: 'text-primary-700' },
+      student:    { label: 'Student',          bg: 'bg-blue-100',    text: 'text-blue-700'    },
+      instructor: { label: 'Research Adviser', bg: 'bg-indigo-100',  text: 'text-indigo-700'  },
+      panelist:   { label: 'Panelist',         bg: 'bg-orange-100',  text: 'text-orange-700'  },
+      admin:      { label: 'Admin',            bg: 'bg-primary-100', text: 'text-primary-700' },
     };
 
     function roleBadge(role) {
@@ -377,7 +377,7 @@
         { label: 'Active',        value: active,        color: 'text-green-700'   },
         { label: 'Inactive',      value: inactive,      color: 'text-gray-600'    },
         { label: 'Students',      value: byRole.student    || 0, color: 'text-blue-700'   },
-        { label: 'Instructors',   value: byRole.instructor || 0, color: 'text-indigo-700' },
+        { label: 'Research Advisers', value: byRole.instructor || 0, color: 'text-indigo-700' },
         { label: 'Panelists',     value: byRole.panelist   || 0, color: 'text-orange-700' },
       ];
 

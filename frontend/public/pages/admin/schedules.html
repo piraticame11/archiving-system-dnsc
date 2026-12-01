@@ -153,7 +153,7 @@
                 <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Type</th>
                 <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Timeslot</th>
                 <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Venue</th>
-                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Groups</th>
+                <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Group</th>
                 <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Panelists</th>
                 <th class="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Status</th>
                 <th class="text-right px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wide">Actions</th>
@@ -246,19 +246,20 @@
             <span id="conflict-msg" class="text-xs"></span>
           </div>
 
-          <!-- Groups -->
+          <!-- Group (single selection only) -->
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-sm font-medium text-gray-700">Presenting Groups
-                <span class="text-xs font-normal text-gray-400 ml-1">(select all that will present)</span>
+              <label class="block text-sm font-medium text-gray-700">Presenting Group
+                <span class="text-xs font-normal text-gray-400 ml-1">(select one group per schedule)</span>
               </label>
+              <button type="button" id="btn-clear-group" onclick="clearSelectedGroup()" class="hidden text-xs text-gray-500 hover:text-red-600 font-medium">Clear selection</button>
             </div>
-            <!-- Search bar for presenting groups -->
+            <!-- Search bar for presenting group -->
             <div class="relative mb-2">
               <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 105 11a6 6 0 0012 0z"/>
               </svg>
-              <input type="text" id="sched-group-search" oninput="filterPresentingGroups()" placeholder="Search presenting groups by name, program, set, or title…"
+              <input type="text" id="sched-group-search" oninput="filterPresentingGroups()" placeholder="Search presenting group by name, program, set, or title…"
                 class="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white">
             </div>
             <div id="group-list" class="border border-gray-300 rounded-lg p-3 max-h-44 overflow-y-auto space-y-2">
@@ -709,7 +710,7 @@
             <td class="px-4 py-3 text-sm text-gray-700">${esc(DEFENSE_TYPE_LABEL[s.defense_type] || s.defense_type || '–')}</td>
             <td class="px-4 py-3 text-sm text-gray-700">${esc(slotsLabel(s.time_slots))}</td>
             <td class="px-4 py-3 text-sm text-gray-600">${esc(s.venue_name||'TBD')}</td>
-            <td class="px-4 py-3 text-sm text-gray-600">${s.groups_count||0}</td>
+            <td class="px-4 py-3 text-sm text-gray-700 font-medium">${esc(s.group_names || '—')}</td>
             <td class="px-4 py-3 text-sm text-gray-600">${s.panelists_count||0}</td>
             <td class="px-4 py-3">${statusBadge(s.status)}</td>
             <td class="px-4 py-3">
@@ -782,18 +783,32 @@
       });
     }
 
-    let schedSelectedGroupIds = new Set();
+    let schedSelectedGroupId = null;
+
+    function updateClearGroupBtn() {
+      const btn = document.getElementById('btn-clear-group');
+      if (btn) btn.classList.toggle('hidden', !schedSelectedGroupId);
+    }
+
+    function onSelectSchedGroup(id) {
+      schedSelectedGroupId = id ? String(id) : null;
+      updateClearGroupBtn();
+    }
+
+    function clearSelectedGroup() {
+      schedSelectedGroupId = null;
+      document.querySelectorAll('#group-list input[name="group"]').forEach(r => { r.checked = false; });
+      updateClearGroupBtn();
+    }
 
     function getSelectedSchedGroupIds() {
-      document.querySelectorAll('#group-list input[name="group"]').forEach(cb => {
-        if (cb.checked) schedSelectedGroupIds.add(String(cb.value));
-        else schedSelectedGroupIds.delete(String(cb.value));
-      });
-      return schedSelectedGroupIds;
+      const checked = document.querySelector('#group-list input[name="group"]:checked');
+      if (checked) schedSelectedGroupId = String(checked.value);
+      updateClearGroupBtn();
+      return schedSelectedGroupId ? [parseInt(schedSelectedGroupId, 10)] : [];
     }
 
     function filterPresentingGroups() {
-      getSelectedSchedGroupIds();
       const q = (document.getElementById('sched-group-search')?.value || '').toLowerCase().trim();
       const filtered = q
         ? allGroups.filter(g => {
@@ -811,9 +826,9 @@
         return;
       }
       el.innerHTML = groups.map(g => `
-        <label class="flex items-start gap-2.5 p-2 rounded-lg border border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors">
-          <input type="checkbox" name="group" value="${g.id}" onchange="getSelectedSchedGroupIds()" class="mt-1 rounded border-gray-300 text-primary-600 focus:ring-primary-500 flex-shrink-0"
-            ${schedSelectedGroupIds.has(String(g.id)) ? 'checked' : ''}>
+        <label class="flex items-start gap-2.5 p-2 rounded-lg border ${schedSelectedGroupId === String(g.id) ? 'border-primary-400 bg-primary-50/40' : 'border-gray-100 hover:bg-gray-50'} cursor-pointer transition-colors">
+          <input type="radio" name="group" value="${g.id}" onchange="onSelectSchedGroup(${g.id})" class="mt-1 border-gray-300 text-primary-600 focus:ring-primary-500 flex-shrink-0"
+            ${schedSelectedGroupId === String(g.id) ? 'checked' : ''}>
           <div class="flex-1 min-w-0 text-sm">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-semibold text-gray-900">${esc(g.name)}</span>
@@ -828,7 +843,8 @@
     }
 
     function populateGroupList(selectedIds = []) {
-      schedSelectedGroupIds = new Set(selectedIds.map(String));
+      schedSelectedGroupId = selectedIds.length ? String(selectedIds[0]) : null;
+      updateClearGroupBtn();
       const searchInp = document.getElementById('sched-group-search');
       if (searchInp) searchInp.value = '';
       if (!allGroups.length) {
@@ -867,7 +883,7 @@
               <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
                 <input type="checkbox" name="panelist" value="${p.id}" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                   ${checked ? 'checked' : ''} onchange="togglePanelist(${p.id}, this.checked)">
-                <span class="text-sm text-gray-700 truncate">${esc(p.first_name + ' ' + p.last_name)}${p.role === 'instructor' ? ' <span class="text-[11px] text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded font-medium">Instructor</span>' : ''}</span>
+                <span class="text-sm text-gray-700 truncate">${esc(p.first_name + ' ' + p.last_name)}${p.role === 'instructor' ? ' <span class="text-[11px] text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded font-medium">Research Adviser</span>' : ''}</span>
                 <span class="text-xs text-gray-400 truncate">${esc(p.email || '')}</span>
               </label>
               ${checked ? `
@@ -993,8 +1009,7 @@
       const date    = document.getElementById('sched-date').value;
       const slots   = getSelectedSlots();
       const notes   = document.getElementById('sched-notes').value.trim();
-      getSelectedSchedGroupIds();
-      const groups  = Array.from(schedSelectedGroupIds).map(c=>parseInt(c)).filter(Boolean);
+      const groups  = getSelectedSchedGroupIds();
       const panels  = getSelectedPanelists();
 
       let valid=true;
@@ -1095,7 +1110,7 @@
             <div><p class="text-xs text-gray-400 uppercase mb-0.5">Date</p><p class="text-sm font-medium">${fmtDate(s.scheduled_date)}</p></div>
             <div><p class="text-xs text-gray-400 uppercase mb-0.5">Timeslot</p><p class="text-sm font-medium">${esc(slotsLabel(s.time_slots))}</p></div>
           </div>
-          <div><p class="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Presenting Groups</p><div class="space-y-1">${groupHtml}</div></div>
+          <div><p class="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Presenting Group</p><div class="space-y-1">${groupHtml}</div></div>
           <div><p class="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Panel ${s.panel_size < 4 ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold normal-case tracking-normal">Reduced (3)</span>' : ''}</p><div class="space-y-1">${panelHtml}</div></div>
           ${s.notes?`<div><p class="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">Notes</p><p class="text-sm text-gray-700">${esc(s.notes)}</p></div>`:''}
           <div>

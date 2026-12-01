@@ -85,11 +85,11 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 pt-6 border-t border-gray-100">
           <div>
-            <p class="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1">Instructor</p>
+            <p class="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1">Research Adviser</p>
             <p id="group-instructor" class="text-sm font-medium text-gray-800">Not assigned</p>
           </div>
           <div>
-            <p class="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1">Adviser</p>
+            <p class="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1">Thesis / Capstone Adviser</p>
             <p id="group-adviser" class="text-sm font-medium text-gray-800">None</p>
             <p id="group-adviser-status" class="text-xs mt-0.5"></p>
           </div>
@@ -178,17 +178,17 @@
           </div>
         </div>
 
-        <!-- 4. Instructor -->
+        <!-- 4. Research Adviser -->
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">Instructor <span class="text-red-500">*</span></label>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Research Adviser <span class="text-red-500">*</span></label>
           <select id="c-instructor" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white" required>
-            <option value="">Select instructor…</option>
+            <option value="">Select research adviser…</option>
           </select>
         </div>
 
-        <!-- 5. Adviser (optional) -->
+        <!-- 5. Thesis / Capstone Adviser (optional) -->
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">Adviser <span class="text-gray-400 font-normal">(optional)</span></label>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Thesis / Capstone Adviser <span class="text-gray-400 font-normal">(optional)</span></label>
           <select id="c-adviser" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
             <option value="">None / To be assigned later</option>
           </select>
@@ -210,7 +210,7 @@
       <div class="flex items-center justify-between mb-4">
         <div>
           <h2 class="text-lg font-bold text-gray-900">Edit Group Details</h2>
-          <p class="text-xs text-gray-500 mt-0.5">Update group title, program, set, instructor, and adviser</p>
+          <p class="text-xs text-gray-500 mt-0.5">Update group title, program, set, research adviser, and adviser</p>
         </div>
         <button type="button" onclick="hideEditModal()" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
       </div>
@@ -235,14 +235,14 @@
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">Instructor <span class="text-red-500">*</span></label>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Research Adviser <span class="text-red-500">*</span></label>
           <select id="edit-instructor" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white" required>
-            <option value="">Select instructor…</option>
+            <option value="">Select research adviser…</option>
           </select>
         </div>
 
         <div>
-          <label class="block text-sm font-semibold text-gray-700 mb-1">Adviser <span class="text-gray-400 font-normal">(optional)</span></label>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Thesis / Capstone Adviser <span class="text-gray-400 font-normal">(optional)</span></label>
           <select id="edit-adviser" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white">
             <option value="">None / To be assigned later</option>
           </select>
@@ -323,10 +323,10 @@
         otherProgram = [];
       }
 
-      // 1. Instructors dropdown
-      let instHtml = '<option value="">Select instructor…</option>';
+      // 1. Research Advisers dropdown
+      let instHtml = '<option value="">Select research adviser…</option>';
       if (sameProgram.length) {
-        if (currentProgramId) instHtml += `<optgroup label="Instructors in Selected Program">`;
+        if (currentProgramId) instHtml += `<optgroup label="Research Advisers in Selected Program">`;
         sameProgram.forEach(i => {
           const isSel = selectedInstructorId && String(selectedInstructorId) === String(i.id);
           instHtml += `<option value="${i.id}" ${isSel ? 'selected' : ''}>${escHtml(i.first_name + ' ' + i.last_name)} (${escHtml(i.department_code || i.department_name || 'Faculty')})</option>`;
@@ -606,7 +606,7 @@
         return;
       }
       if (!instructor_id) {
-        errEl.textContent = 'Please select your instructor.';
+        errEl.textContent = 'Please select your research adviser.';
         errEl.classList.remove('hidden');
         return;
       }
@@ -700,7 +700,7 @@
         return;
       }
       if (!instructor_id) {
-        errEl.textContent = 'Please select an instructor.';
+        errEl.textContent = 'Please select a research adviser.';
         errEl.classList.remove('hidden');
         return;
       }

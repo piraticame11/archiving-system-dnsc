@@ -8,11 +8,27 @@ async function list(req, res, next) {
     const panelist_id = (req.user.role === 'panelist' || req.user.role === 'instructor') ? req.user.id : req.query.panelist_id;
     const result = await service.listEvaluations({
       panelist_id,
-      schedule_id: req.query.schedule_id,
-      status:      req.query.status,
+      schedule_id:   req.query.schedule_id,
+      group_id:      req.query.group_id,
+      department_id: req.query.department_id,
+      defense_type:  req.query.defense_type,
+      search:        req.query.search,
+      status:        req.query.status,
       page, limit,
     });
     sendSuccess(res, result);
+  } catch (err) { next(err); }
+}
+
+async function listRubricScores(req, res, next) {
+  try {
+    const data = await service.listRubricScoresForAdmin({
+      search:        req.query.search,
+      department_id: req.query.department_id ? parseInt(req.query.department_id, 10) : undefined,
+      defense_type:  req.query.defense_type,
+      status:        req.query.status,
+    });
+    sendSuccess(res, data);
   } catch (err) { next(err); }
 }
 
@@ -35,9 +51,45 @@ async function getBySchedule(req, res, next) {
 
 async function listCriteria(req, res, next) {
   try {
-    const rows = await service.listCriteria();
+    const isAdmin = req.user.role === 'admin' || req.user.role === 'superadmin';
+    const includeInactive = isAdmin && req.query.include_inactive === '1';
+    const rows = await service.listCriteria({ includeInactive });
     sendSuccess(res, rows);
   } catch (err) { next(err); }
+}
+
+async function createCriterion(req, res, next) {
+  try {
+    const row = await service.createCriterion(req.body);
+    sendCreated(res, row, 'Rubric criterion created');
+  } catch (err) {
+    if (err.statusCode === 400) return send400(res, err.message);
+    next(err);
+  }
+}
+
+async function updateCriterion(req, res, next) {
+  try {
+    const row = await service.updateCriterion(parseInt(req.params.criteriaId, 10), req.body);
+    sendSuccess(res, row, 'Rubric criterion updated');
+  } catch (err) {
+    if (err.statusCode === 404) return send404(res, err.message);
+    if (err.statusCode === 400) return send400(res, err.message);
+    next(err);
+  }
+}
+
+async function deleteCriterion(req, res, next) {
+  try {
+    const result = await service.deleteCriterion(parseInt(req.params.criteriaId, 10));
+    const msg = result.deactivated
+      ? 'Criterion deactivated (historical scores preserved)'
+      : 'Criterion deleted';
+    sendSuccess(res, result, msg);
+  } catch (err) {
+    if (err.statusCode === 404) return send404(res, err.message);
+    next(err);
+  }
 }
 
 async function upsert(req, res, next) {
@@ -69,4 +121,7 @@ async function getMyScores(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { list, getOne, getBySchedule, upsert, getMyScores, listCriteria };
+module.exports = {
+  list, listRubricScores, getOne, getBySchedule, upsert, getMyScores,
+  listCriteria, createCriterion, updateCriterion, deleteCriterion,
+};

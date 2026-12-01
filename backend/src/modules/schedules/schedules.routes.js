@@ -7,13 +7,15 @@ const { uploadMinutes }    = require('../../config/multer');
 const v = require('./schedules.validators');
 
 const adminOnly       = [verifyToken, requireRole('admin', 'superadmin')];
+const adminOrAdviser  = [verifyToken, requireRole('admin', 'superadmin', 'instructor')];
 const adminOrPanelist = [verifyToken, requireRole('admin', 'superadmin', 'panelist', 'instructor')];
 const studentOnly     = [verifyToken, requireRole('student')];
 const authenticated   = [verifyToken];
 
 // Static routes before /:id
-router.get('/calendar',          adminOrPanelist, v.calendarRules, handleValidation, ctrl.calendar);
-router.get('/my-group-schedule', studentOnly,                                        ctrl.myGroupSchedule);
+router.get('/calendar',          adminOrPanelist, v.calendarRules,   handleValidation, ctrl.calendar);
+router.get('/monitoring',        adminOrAdviser,  v.monitoringRules, handleValidation, ctrl.monitoring);
+router.get('/my-group-schedule', studentOnly,                                          ctrl.myGroupSchedule);
 
 /* Automatic scheduling — an optional tool on top of manual scheduling.
    Admin can turn it off entirely; manual create/update above is unaffected. */

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rubrics &amp; Scores – ACES Research System</title>
+  <link rel="icon" type="image/webp" href="/assets/img/aw.webp">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    .form-input { width:100%;padding:.5rem .75rem;font-size:.875rem;border:1px solid #d1d5db;border-radius:.5rem;outline:none;transition:border-color .15s,box-shadow .15s;background:#fff; }
+    .form-input:focus { border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.25); }
+    .tab-btn { padding:.5rem 1.1rem; font-size:.875rem; font-weight:600; border-radius:.5rem; transition:all .15s; cursor:pointer; }
+    .tab-btn.active { background:#16a34a; color:#fff; }
+    .tab-btn:not(.active) { color:#6b7280; background:#fff; border:1px solid #e5e7eb; }
+    .tab-btn:not(.active):hover { background:#f3f4f6; }
+  </style>
+</head>
+<body class="bg-gray-50 font-sans min-h-screen">
+
+  <!-- Navbar -->
+  <nav class="bg-primary-700 text-white px-6 py-4 flex items-center justify-between shadow sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <img src="/assets/img/aw.webp" alt="School Logo" class="w-9 h-9 object-contain rounded-lg">
+      <span class="font-bold text-lg">ACES Research System</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <span id="user-name" class="text-sm text-primary-100"></span>
+      <button onclick="logout()" class="text-sm bg-primary-800 hover:bg-primary-900 px-3 py-1.5 rounded-lg transition-colors">Sign out</button>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-6 py-8">
+
+    <!-- Header -->
+    <div class="mb-6 flex items-start justify-between flex-wrap gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Rubrics &amp; Student Scores</h1>
+        <p class="text-sm text-gray-500 mt-0.5">View students' rubric-based defense scores and manage evaluation rubrics</p>
+      </div>
+      <a id="back-dashboard-btn" href="/pages/admin/dashboard.html"
+        class="inline-flex items-center gap-1.5 text-sm bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 px-3.5 py-2 rounded-lg font-medium shadow-sm transition-colors">
+        &larr; Back to Dashboard
+      </a>
+    </div>
+
+    <div id="alert" class="hidden mb-4 px-4 py-3 rounded-lg text-sm font-medium"></div>
+
+    <!-- Tabs -->
+    <div class="flex items-center gap-2 mb-6">
+      <button id="tab-scores" class="tab-btn active" onclick="switchTab('scores')">Student Rubric Scores</button>
+      <button id="tab-rubrics" class="tab-btn" onclick="switchTab('rubrics')">Edit Rubrics</button>
+    </div>
+
+    <!-- ═══ TAB 1: STUDENT RUBRIC SCORES ═══════════════════════════════════ -->
+    <div id="view-scores">
+      <div id="scores-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6"></div>
+
+      <!-- Filters -->
+      <div class="bg-white border border-gray-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3 mb-5 shadow-sm">
+        <div class="relative flex-1 min-w-60">
+          <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 105 11a6 6 0 0012 0z"/>
+          </svg>
+          <input id="f-search" type="text" placeholder="Search student name, group name, title, or panelist…"
+            class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
+        </div>
+        <select id="f-dept" class="form-input w-auto text-sm py-2">
+          <option value="">All Programs</option>
+        </select>
+        <select id="f-type" class="form-input w-auto text-sm py-2">
+          <option value="">All Defense Types</option>
+          <option value="proposal">Proposal</option>
+          <option value="outline">Outline</option>
+          <option value="pre-final">Pre-Final</option>
+          <option value="final">Final</option>
+        </select>
+        <select id="f-status" class="form-input w-auto text-sm py-2">
+          <option value="">All Eval Statuses</option>
+          <option value="submitted">Submitted</option>
+          <option value="pending">Draft / Pending</option>
+        </select>
+        <button onclick="resetScoreFilters()" class="px-3 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Reset</button>
+      </div>
+
+      <!-- Scores Table -->
+      <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                <th class="text-left px-4 py-3">Group &amp; Students</th>
+                <th class="text-left px-4 py-3">Program</th>
+                <th class="text-left px-4 py-3">Defense</th>
+                <th class="text-center px-4 py-3">Avg Research Output</th>
+                <th class="text-center px-4 py-3">Avg Oral Presentation</th>
+                <th class="text-left px-4 py-3">Panelists</th>
+                <th class="text-left px-4 py-3">Decision</th>
+                <th class="text-right px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody id="scores-tbody" class="divide-y divide-gray-100">
+              <tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Loading rubric scores…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ TAB 2: EDIT RUBRICS ════════════════════════════════════════════ -->
+    <div id="view-rubrics" class="hidden space-y-6">
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between flex-wrap gap-3">
+        <div class="text-xs text-blue-800">
+          <p class="font-semibold text-sm">Evaluation Rubric Configuration</p>
+          <p class="mt-0.5">Edit, add, reorder, or remove criteria for Research Output and Oral Presentation. Changes apply immediately to panelist evaluations; historical scores remain preserved.</p>
+        </div>
+        <button onclick="openCriterionModal()"
+          class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg shadow-sm transition-colors">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Add Criterion
+        </button>
+      </div>
+
+      <div id="rubric-groups-container" class="space-y-6">
+        <div class="bg-white border border-gray-200 rounded-xl p-8 text-center text-sm text-gray-400">Loading rubric criteria…</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ SCORE BREAKDOWN MODAL ════════════════════════════════════════════ -->
+  <div id="score-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div>
+          <h2 id="sm-title" class="text-lg font-bold text-gray-900">Rubric Score Breakdown</h2>
+          <p id="sm-subtitle" class="text-xs text-gray-500 mt-0.5"></p>
+        </div>
+        <button onclick="closeScoreModal()" class="text-gray-400 hover:text-gray-600">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="sm-body" class="overflow-y-auto px-6 py-5 space-y-5 flex-1"></div>
+      <div class="px-6 py-4 border-t border-gray-100 flex justify-end">
+        <button onclick="closeScoreModal()" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ ADD / EDIT CRITERION MODAL ═══════════════════════════════════════ -->
+  <div id="criterion-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="cm-title" class="text-lg font-bold text-gray-900">Add Rubric Criterion</h2>
+        <button onclick="closeCriterionModal()" class="text-gray-400 hover:text-gray-600">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="criterion-form" class="space-y-4">
+        <input type="hidden" id="cm-id">
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Rubric Category <span class="text-red-500">*</span></label>
+          <select id="cm-group" class="form-input" required>
+            <option value="research_output">Rubric for Research Output</option>
+            <option value="oral_presentation">Rubric for Oral Presentation</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Criterion Name <span class="text-red-500">*</span></label>
+          <input id="cm-name" type="text" maxlength="200" required placeholder="e.g. Originality" class="form-input">
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Description / Performance Indicators</label>
+          <textarea id="cm-description" rows="3" maxlength="2000" placeholder="Describe what panelists should look for when scoring this criterion…" class="form-input resize-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Max Score / Weight (%) <span class="text-red-500">*</span></label>
+            <input id="cm-max-score" type="number" min="0.5" max="100" step="0.5" required placeholder="e.g. 15" class="form-input">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Display Order</label>
+            <input id="cm-sort-order" type="number" min="0" max="255" placeholder="e.g. 1" class="form-input">
+          </div>
+        </div>
+
+        <div id="cm-error" class="hidden px-3 py-2 rounded-lg text-sm text-red-700 bg-red-50 border border-red-200"></div>
+
+        <div class="flex gap-3 pt-2">
+          <button type="button" onclick="closeCriterionModal()" class="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
+          <button id="cm-submit" type="submit" class="flex-1 px-4 py-2 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg">Save Criterion</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/utils.js"></script>
+  <script>
+    function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    async function http(fn) { const r = await fn(); const j = await r.json(); if (!r.ok) throw j; return j; }
+    const get   = p      => http(() => apiGet(p));
+    const post  = (p, b) => http(() => apiPost(p, b));
+    const patch = (p, b) => http(() => apiPatch(p, b));
+    const del   = p      => http(() => apiDelete(p));
+
+    const DEFENSE_TYPE_LABEL = { proposal: 'Proposal', outline: 'Outline', 'pre-final': 'Pre-Final', final: 'Final' };
+    const PANEL_ROLE_LABEL   = { chairperson: 'Chairperson', industry_panelist: 'Industry Panelist', member: 'Member' };
+    const DECISION_LABEL     = { approved: 'Approved', minor_revisions: 'Minor Revisions', major_revisions: 'Major Revisions' };
+    const DECISION_CLASS     = {
+      approved:        'bg-green-100 text-green-800',
+      minor_revisions: 'bg-amber-100 text-amber-800',
+      major_revisions: 'bg-red-100 text-red-800',
+    };
+
+    function fmtDate(d) {
+      if (!d) return '–';
+      const s = String(d).split('T')[0];
+      const [y, m, day] = s.split('-');
+      return new Date(+y, +m - 1, +day).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+
+    function showAlert(msg, type = 'success') {
+      const el = document.getElementById('alert');
+      el.textContent = msg;
+      el.className = `mb-4 px-4 py-3 rounded-lg text-sm font-medium ${type === 'success'
+        ? 'bg-green-50 border border-green-200 text-green-800'
+        : 'bg-red-50 border border-red-200 text-red-800'}`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    let activeTab = 'scores';
+    let allSessions = [];
+    let allCriteria = [];
+    let searchTimer = null;
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('view-scores').classList.toggle('hidden', tab !== 'scores');
+      document.getElementById('view-rubrics').classList.toggle('hidden', tab !== 'rubrics');
+      document.getElementById('tab-scores').classList.toggle('active', tab === 'scores');
+      document.getElementById('tab-rubrics').classList.toggle('active', tab === 'rubrics');
+      if (tab === 'rubrics') loadCriteria();
+    }
+
+    requireAuthAsync('admin', 'superadmin').then(async user => {
+      if (!user) return;
+      document.getElementById('user-name').textContent = user.full_name || 'Research Office';
+      if (user.role === 'superadmin') {
+        document.getElementById('back-dashboard-btn').href = '/pages/superadmin/dashboard.html';
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const qSearch = urlParams.get('search');
+      if (qSearch) document.getElementById('f-search').value = qSearch;
+
+      await loadDepartments();
+      await Promise.all([loadRubricScores(), loadCriteria()]);
+
+      ['f-dept', 'f-type', 'f-status'].forEach(id =>
+        document.getElementById(id).addEventListener('change', loadRubricScores));
+      document.getElementById('f-search').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadRubricScores, 300);
+      });
+    });
+
+    async function loadDepartments() {
+      try {
+        const res = await get('/api/v1/departments');
+        const sel = document.getElementById('f-dept');
+        (res.data || []).forEach(d => {
+          const o = document.createElement('option');
+          o.value = d.id;
+          o.textContent = `${d.code} – ${d.name}`;
+          sel.appendChild(o);
+        });
+      } catch (_) {}
+    }
+
+    /* ════════════════════════════════════════════════════════════════════
+       TAB 1: STUDENT RUBRIC SCORES
+    ════════════════════════════════════════════════════════════════════ */
+    let scoresSeq = 0;
+    async function loadRubricScores() {
+      const seq = ++scoresSeq;
+      const params = new URLSearchParams();
+      const search = document.getElementById('f-search').value.trim();
+      const dept   = document.getElementById('f-dept').value;
+      const type   = document.getElementById('f-type').value;
+      const status = document.getElementById('f-status').value;
+      if (search) params.set('search', search);
+      if (dept)   params.set('department_id', dept);
+      if (type)   params.set('defense_type', type);
+      if (status) params.set('status', status);
+
+      const tbody = document.getElementById('scores-tbody');
+      tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">Loading rubric scores…</td></tr>';
+
+      try {
+        const res = await get(`/api/v1/evaluations/rubric-scores?${params}`);
+        if (seq !== scoresSeq) return;
+        allSessions = res.data || [];
+        renderScoreStats(allSessions);
+        renderScoresTable(allSessions);
+      } catch (err) {
+        if (seq !== scoresSeq) return;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-red-500">${esc(err?.message || 'Failed to load rubric scores.')}</td></tr>`;
+      }
+    }
+
+    function renderScoreStats(sessions) {
+      const totalSessions = sessions.length;
+      const submittedEvals = sessions.reduce((s, x) => s + (x.submitted_count || 0), 0);
+      const roVals = sessions.map(x => x.avg_research_output_score).filter(v => v != null);
+      const opVals = sessions.map(x => x.avg_oral_presentation_score).filter(v => v != null);
+      const avgRo = roVals.length ? (roVals.reduce((a, b) => a + b, 0) / roVals.length).toFixed(1) : '–';
+      const avgOp = opVals.length ? (opVals.reduce((a, b) => a + b, 0) / opVals.length).toFixed(1) : '–';
+
+      const cards = [
+        { label: 'Evaluated Defenses',     value: totalSessions,  color: 'text-primary-700' },
+        { label: 'Submitted Evaluations',  value: submittedEvals, color: 'text-blue-700' },
+        { label: 'Avg Research Output',    value: avgRo,          color: 'text-indigo-700' },
+        { label: 'Avg Oral Presentation',  value: avgOp,          color: 'text-emerald-700' },
+      ];
+      document.getElementById('scores-stats').innerHTML = cards.map(c => `
+        <div class="bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
+          <p class="text-xs font-medium text-gray-500 mb-0.5">${c.label}</p>
+          <p class="text-2xl font-bold ${c.color}">${c.value}</p>
+        </div>`).join('');
+    }
+
+    function renderScoresTable(sessions) {
+      const tbody = document.getElementById('scores-tbody');
+      if (!sessions.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-12 text-center text-sm text-gray-400">No student rubric scores found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = sessions.map((s, idx) => {
+        const decBadge = s.chairperson_decision
+          ? `<span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${DECISION_CLASS[s.chairperson_decision] || 'bg-gray-100 text-gray-600'}">${esc(DECISION_LABEL[s.chairperson_decision] || s.chairperson_decision)}</span>`
+          : '<span class="text-xs italic text-gray-400">Pending</span>';
+
+        return `
+          <tr class="hover:bg-gray-50/80 transition-colors">
+            <td class="px-4 py-3.5 max-w-xs">
+              <p class="font-semibold text-gray-900">${esc(s.group_name)}</p>
+              ${s.group_title ? `<p class="text-xs text-primary-700 italic line-clamp-1 mt-0.5">${esc(s.group_title)}</p>` : ''}
+              ${s.member_names ? `<p class="text-xs text-gray-500 line-clamp-1 mt-0.5">${esc(s.member_names)}</p>` : ''}
+            </td>
+            <td class="px-4 py-3.5">
+              ${s.department_code ? `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-700">${esc(s.department_code)}</span>` : '–'}
+            </td>
+            <td class="px-4 py-3.5 text-xs">
+              <span class="font-semibold text-gray-800">${esc(DEFENSE_TYPE_LABEL[s.defense_type] || s.defense_type || '–')}</span>
+              <p class="text-gray-500 mt-0.5">${fmtDate(s.scheduled_date)}</p>
+            </td>
+            <td class="px-4 py-3.5 text-center">
+              <span class="font-bold text-sm ${s.avg_research_output_score != null ? 'text-indigo-700' : 'text-gray-400'}">
+                ${s.avg_research_output_score != null ? s.avg_research_output_score : '–'}
+              </span>
+            </td>
+            <td class="px-4 py-3.5 text-center">
+              <span class="font-bold text-sm ${s.avg_oral_presentation_score != null ? 'text-emerald-700' : 'text-gray-400'}">
+                ${s.avg_oral_presentation_score != null ? s.avg_oral_presentation_score : '–'}
+              </span>
+            </td>
+            <td class="px-4 py-3.5 text-xs text-gray-600">
+              <span class="font-semibold">${s.submitted_count}</span> / ${s.total_evaluations} submitted
+            </td>
+            <td class="px-4 py-3.5">${decBadge}</td>
+            <td class="px-4 py-3.5 text-right">
+              <button onclick="openScoreModal(${idx})"
+                class="px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors whitespace-nowrap">
+                View Scores
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function openScoreModal(idx) {
+      const s = allSessions[idx];
+      if (!s) return;
+
+      document.getElementById('sm-title').textContent = s.group_name || 'Rubric Score Breakdown';
+      document.getElementById('sm-subtitle').textContent =
+        `${s.department_code ? s.department_code + ' · ' : ''}${DEFENSE_TYPE_LABEL[s.defense_type] || s.defense_type || ''} Defense · ${fmtDate(s.scheduled_date)}${s.venue_name ? ' · ' + s.venue_name : ''}`;
+
+      const renderRubricGroup = (ev, groupKey, label, totalVal) => {
+        const items = (ev.scores || []).filter(sc => sc.rubric_group === groupKey);
+        const maxTotal = Math.round(items.reduce((sum, c) => sum + Number(c.max_score || 0), 0) * 10) / 10;
+        if (!items.length) {
+          return `
+            <div class="border border-gray-200 rounded-lg p-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-gray-700">${label}</span>
+                <span class="text-xs font-semibold text-primary-700">${totalVal != null ? totalVal : '–'}</span>
+              </div>
+              <p class="text-xs text-gray-400 italic mt-1">No itemized criterion scores recorded.</p>
+            </div>`;
+        }
+        return `
+          <div class="border border-gray-200 rounded-lg p-3 bg-white">
+            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-gray-100">
+              <span class="text-xs font-bold text-gray-800">${label}</span>
+              <span class="text-xs font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded">${totalVal != null ? totalVal : '–'} / ${maxTotal || 100}</span>
+            </div>
+            <div class="space-y-1">
+              ${items.map(c => `
+                <div class="flex items-center justify-between text-xs py-0.5">
+                  <span class="text-gray-600">${esc(c.criteria_name || 'Criterion')}</span>
+                  <span class="font-semibold text-gray-900">${c.raw_score} / ${c.max_score}</span>
+                </div>`).join('')}
+            </div>
+          </div>`;
+      };
+
+      const evalCards = (s.evaluations || []).map(ev => {
+        const roleTag = ev.panel_role ? PANEL_ROLE_LABEL[ev.panel_role] || ev.panel_role : 'Panelist';
+        const statusTag = ev.status === 'submitted'
+          ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-green-100 text-green-700">Submitted</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-100 text-yellow-700">Draft</span>';
+        const decTag = ev.decision
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${DECISION_CLASS[ev.decision] || 'bg-gray-100 text-gray-600'}">${esc(DECISION_LABEL[ev.decision] || ev.decision)}</span>`
+          : '';
+
+        return `
+          <div class="border border-gray-200 rounded-xl p-4 bg-gray-50/70 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-gray-900">${esc(ev.panelist_name)}</span>
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-primary-100 text-primary-800">${esc(roleTag)}</span>
+              </div>
+              <div class="flex items-center gap-1.5">${statusTag}${decTag}</div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderRubricGroup(ev, 'research_output', 'Rubric for Research Output', ev.research_output_score)}
+              ${renderRubricGroup(ev, 'oral_presentation', 'Rubric for Oral Presentation', ev.oral_presentation_score)}
+            </div>
+            ${ev.remarks ? `<div class="text-xs text-gray-700 bg-white border border-gray-200 rounded-lg p-2.5"><strong class="text-gray-500">Remarks:</strong> ${esc(ev.remarks)}</div>` : ''}
+          </div>`;
+      }).join('');
+
+      document.getElementById('sm-body').innerHTML = `
+        <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 space-y-1">
+          ${s.group_title ? `<p class="text-sm font-semibold text-indigo-900 italic">"${esc(s.group_title)}"</p>` : ''}
+          ${s.member_names ? `<p class="text-xs text-indigo-700"><strong>Students:</strong> ${esc(s.member_names)}</p>` : ''}
+          <div class="flex flex-wrap gap-4 pt-1 text-xs font-semibold text-indigo-900">
+            <span>Avg Research Output: ${s.avg_research_output_score != null ? s.avg_research_output_score : '–'}</span>
+            <span>Avg Oral Presentation: ${s.avg_oral_presentation_score != null ? s.avg_oral_presentation_score : '–'}</span>
+          </div>
+        </div>
+        <div class="space-y-4">${evalCards || '<p class="text-sm text-gray-400">No evaluations found.</p>'}</div>`;
+
+      document.getElementById('score-modal').classList.remove('hidden');
+    }
+
+    function closeScoreModal() { document.getElementById('score-modal').classList.add('hidden'); }
+
+    function resetScoreFilters() {
+      document.getElementById('f-search').value = '';
+      document.getElementById('f-dept').value = '';
+      document.getElementById('f-type').value = '';
+      document.getElementById('f-status').value = '';
+      loadRubricScores();
+    }
+
+    /* ════════════════════════════════════════════════════════════════════
+       TAB 2: EDIT RUBRICS
+    ════════════════════════════════════════════════════════════════════ */
+    async function loadCriteria() {
+      const container = document.getElementById('rubric-groups-container');
+      try {
+        const res = await get('/api/v1/evaluations/criteria');
+        allCriteria = res.data || [];
+        renderRubricEditor();
+      } catch (err) {
+        container.innerHTML = `<div class="bg-white border border-red-200 rounded-xl p-6 text-center text-sm text-red-500">${esc(err?.message || 'Failed to load rubric criteria.')}</div>`;
+      }
+    }
+
+    function renderRubricEditor() {
+      const container = document.getElementById('rubric-groups-container');
+      const groups = [
+        { key: 'research_output',   title: 'Rubric for Research Output' },
+        { key: 'oral_presentation', title: 'Rubric for Oral Presentation' },
+      ];
+
+      container.innerHTML = groups.map(g => {
+        const items = allCriteria.filter(c => c.rubric_group === g.key);
+        const totalWeight = Math.round(items.reduce((s, c) => s + Number(c.max_score || 0), 0) * 10) / 10;
+        const isBalanced = Math.abs(totalWeight - 100) < 0.01;
+        const badgeCls = isBalanced ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800';
+
+        return `
+          <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+            <div class="px-5 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between flex-wrap gap-3">
+              <div class="flex items-center gap-3">
+                <h3 class="text-base font-bold text-gray-900">${g.title}</h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeCls}">
+                  Total Weight: ${totalWeight}%${isBalanced ? '' : ' (standard: 100%)'}
+                </span>
+              </div>
+              <button onclick="openCriterionModal(null, '${g.key}')"
+                class="text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 px-3 py-1.5 rounded-lg transition-colors">
+                + Add to ${g.key === 'research_output' ? 'Research Output' : 'Oral Presentation'}
+              </button>
+            </div>
+
+            <div class="divide-y divide-gray-100">
+              ${items.length ? items.map((c, idx) => `
+                <div class="px-5 py-4 flex items-start justify-between gap-4 hover:bg-gray-50/70 transition-colors">
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-xs font-bold text-gray-400">#${c.sort_order ?? (idx + 1)}</span>
+                      <p class="font-semibold text-gray-900 text-sm">${esc(c.name)}</p>
+                      <span class="px-2 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-700">Max: ${c.max_score}%</span>
+                    </div>
+                    ${c.description ? `<p class="text-xs text-gray-500 mt-1">${esc(c.description)}</p>` : ''}
+                  </div>
+                  <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button onclick="openCriterionModal(${c.id})"
+                      class="px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors">
+                      Edit
+                    </button>
+                    <button onclick="removeCriterion(${c.id}, '${esc(c.name).replace(/'/g, '&#39;')}')"
+                      class="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
+                      Remove
+                    </button>
+                  </div>
+                </div>`).join('') : '<p class="px-5 py-6 text-xs text-gray-400 italic">No criteria in this rubric yet.</p>'}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function openCriterionModal(id = null, defaultGroup = 'research_output') {
+      const errEl = document.getElementById('cm-error');
+      errEl.classList.add('hidden');
+
+      if (id) {
+        const c = allCriteria.find(x => x.id === id);
+        if (!c) return;
+        document.getElementById('cm-title').textContent = 'Edit Rubric Criterion';
+        document.getElementById('cm-id').value = c.id;
+        document.getElementById('cm-group').value = c.rubric_group;
+        document.getElementById('cm-name').value = c.name || '';
+        document.getElementById('cm-description').value = c.description || '';
+        document.getElementById('cm-max-score').value = c.max_score;
+        document.getElementById('cm-sort-order').value = c.sort_order ?? '';
+      } else {
+        const groupItems = allCriteria.filter(c => c.rubric_group === defaultGroup);
+        document.getElementById('cm-title').textContent = 'Add Rubric Criterion';
+        document.getElementById('cm-id').value = '';
+        document.getElementById('cm-group').value = defaultGroup;
+        document.getElementById('cm-name').value = '';
+        document.getElementById('cm-description').value = '';
+        document.getElementById('cm-max-score').value = '';
+        document.getElementById('cm-sort-order').value = groupItems.length + 1;
+      }
+
+      document.getElementById('criterion-modal').classList.remove('hidden');
+    }
+
+    function closeCriterionModal() { document.getElementById('criterion-modal').classList.add('hidden'); }
+
+    document.getElementById('criterion-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const errEl = document.getElementById('cm-error');
+      errEl.classList.add('hidden');
+
+      const id = document.getElementById('cm-id').value;
+      const body = {
+        rubric_group: document.getElementById('cm-group').value,
+        name:         document.getElementById('cm-name').value.trim(),
+        description:  document.getElementById('cm-description').value.trim() || null,
+        max_score:    parseFloat(document.getElementById('cm-max-score').value),
+      };
+      const sortRaw = document.getElementById('cm-sort-order').value.trim();
+      if (sortRaw !== '') body.sort_order = parseInt(sortRaw, 10);
+
+      const btn = document.getElementById('cm-submit');
+      btn.disabled = true; btn.textContent = 'Saving…';
+
+      try {
+        if (id) {
+          await patch(`/api/v1/evaluations/criteria/${id}`, body);
+          showAlert('Rubric criterion updated.', 'success');
+        } else {
+          await post('/api/v1/evaluations/criteria', body);
+          showAlert('Rubric criterion added.', 'success');
+        }
+        closeCriterionModal();
+        await loadCriteria();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Failed to save criterion.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save Criterion';
+      }
+    });
+
+    async function removeCriterion(id, name) {
+      if (!confirm(`Remove "${name}" from the active evaluation rubric?\n\nNote: If past evaluations already used this criterion, their historical scores will be preserved.`)) return;
+      try {
+        const res = await del(`/api/v1/evaluations/criteria/${id}`);
+        showAlert(res.message || 'Criterion removed.', 'success');
+        await loadCriteria();
+      } catch (err) {
+        showAlert(err?.message || 'Failed to remove criterion.', 'error');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -144,23 +144,28 @@ document.addEventListener('DOMContentLoaded', initPasswordToggles);
 // between pages.
 const NAV_ITEMS = {
   superadmin: [
-    { label: 'Dashboard', href: '/pages/superadmin/dashboard.html' },
-    { label: 'Users',     href: '/pages/superadmin/users.html' },
+    { label: 'Dashboard',          href: '/pages/superadmin/dashboard.html' },
+    { label: 'Users',              href: '/pages/superadmin/users.html' },
+    { label: 'Defense Monitoring', href: '/pages/defense-monitoring.html' },
+    { label: 'Rubrics & Scores',   href: '/pages/admin/rubrics.html' },
   ],
   admin: [
-    { label: 'Dashboard',    href: '/pages/admin/dashboard.html' },
-    { label: 'Users',        href: '/pages/admin/users.html' },
-    { label: 'Panelists',    href: '/pages/admin/panelists.html' },
-    { label: 'Venues',       href: '/pages/admin/venues.html' },
-    { label: 'Schedules',    href: '/pages/admin/schedules.html' },
-    { label: 'Submissions',  href: '/pages/admin/submissions.html' },
-    { label: 'Archive',      href: '/pages/admin/archive.html' },
-    { label: 'Upload Templates', href: '/pages/admin/upload-imrad.html' },
+    { label: 'Dashboard',          href: '/pages/admin/dashboard.html' },
+    { label: 'Users',              href: '/pages/admin/users.html' },
+    { label: 'Panelists',          href: '/pages/admin/panelists.html' },
+    { label: 'Venues',             href: '/pages/admin/venues.html' },
+    { label: 'Schedules',          href: '/pages/admin/schedules.html' },
+    { label: 'Defense Monitoring', href: '/pages/defense-monitoring.html' },
+    { label: 'Rubrics & Scores',   href: '/pages/admin/rubrics.html' },
+    { label: 'Submissions',        href: '/pages/admin/submissions.html' },
+    { label: 'Archive',            href: '/pages/admin/archive.html' },
+    { label: 'Upload Templates',   href: '/pages/admin/upload-imrad.html' },
   ],
   instructor: [
     { label: 'Dashboard',               href: '/pages/instructor/dashboard.html' },
     { label: 'Activities & Deadlines',  href: '/pages/instructor/activities.html' },
     { label: 'My Advisees',             href: '/pages/instructor/my-advisees.html' },
+    { label: 'Defense Monitoring',      href: '/pages/defense-monitoring.html' },
     { label: 'Group Requests',          href: '/pages/instructor/group-requests.html' },
     { label: 'Guidelines',              href: '/pages/instructor/guidelines.html' },
     { label: 'Account Settings',        href: '/pages/instructor/settings.html' },
@@ -188,6 +193,8 @@ const NAV_ICONS = {
   'Panelists': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
   'Venues': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
   'Schedules': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
+  'Defense Monitoring': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>`,
+  'Rubrics & Scores': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>`,
   'My Schedules': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
   'My Schedule': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`,
   'Submissions': `<svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`,
@@ -230,7 +237,14 @@ function initHoverNav() {
     if (!items || !items.length) return;
 
     const currentPath = window.location.pathname;
-    const roleTitle = (user.role || 'User').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const ROLE_DISPLAY = {
+      superadmin: 'Super Admin',
+      admin:      'Research Office',
+      instructor: 'Research Adviser',
+      panelist:   'Panelist',
+      student:    'Student',
+    };
+    const roleTitle = ROLE_DISPLAY[user.role] || (user.role || 'User').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     const userName = user.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : (user.email || 'User');
     const userInitial = (user.first_name ? user.first_name[0] : (user.email ? user.email[0] : 'U')).toUpperCase();
 
@@ -300,7 +314,7 @@ function initHoverNav() {
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-xs font-semibold text-gray-900 truncate leading-tight">${userName}</p>
-            <p class="text-[11px] text-gray-500 capitalize leading-tight mt-0.5">${user.role || ''}</p>
+            <p class="text-[11px] text-gray-500 leading-tight mt-0.5">${roleTitle}</p>
           </div>
           <button onclick="logout()" title="Sign out" class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer flex-shrink-0">
             <svg class="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>

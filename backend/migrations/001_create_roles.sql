@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS roles (
 
 INSERT IGNORE INTO roles (name, label) VALUES
   ('student',    'Student'),
-  ('instructor', 'Instructor / Adviser'),
+  ('instructor', 'Research Adviser'),
   ('admin',      'Research Office Admin'),
   ('panelist',   'Panelist'),
   ('superadmin', 'Super Administrator');

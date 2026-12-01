@@ -28,6 +28,21 @@ async function calendar(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function monitoring(req, res, next) {
+  try {
+    const isResearchOffice = req.user.role === 'admin' || req.user.role === 'superadmin';
+    const data = await service.getDefenseMonitoring({
+      search:             req.query.search,
+      department_id:      req.query.department_id ? parseInt(req.query.department_id, 10) : undefined,
+      school_year:        req.query.school_year,
+      defense_type:       req.query.defense_type,
+      adviser_user_id:    req.user.role === 'instructor' ? req.user.id : undefined,
+      include_scores:     isResearchOffice,
+    });
+    sendSuccess(res, data);
+  } catch (err) { next(err); }
+}
+
 /* Student endpoint: schedules where their group is presenting */
 async function myGroupSchedule(req, res, next) {
   try {
@@ -180,6 +195,6 @@ async function runAutoSchedule(req, res, next) {
 }
 
 module.exports = {
-  list, calendar, myGroupSchedule, getOne, create, update, updateStatus, remove, uploadMinutes, getMinutes,
+  list, calendar, monitoring, myGroupSchedule, getOne, create, update, updateStatus, remove, uploadMinutes, getMinutes,
   getAutoScheduleStatus, setAutoScheduleStatus, eligibleGroups, runAutoSchedule,
 };
