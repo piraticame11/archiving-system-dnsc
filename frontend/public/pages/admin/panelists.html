@@ -331,6 +331,10 @@
                 ${p.schedules_count}
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
               </button>
+              <div class="flex items-center justify-center gap-1 mt-1">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">Chair: ${p.chairperson_count ?? 0}</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">Member: ${p.member_count ?? 0}</span>
+              </div>
             </td>
             <td class="px-4 py-3 text-center">
               <span class="text-sm font-medium text-gray-700">${p.assigned_groups_count ?? 0} / ${p.max_groups ?? '∞'}</span>

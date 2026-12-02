@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submission Requirements &amp; Deadlines – ACES Research System</title>
+  <link rel="icon" type="image/webp" href="/assets/img/aw.webp">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    .form-input { width:100%;padding:.5rem .75rem;font-size:.875rem;border:1px solid #d1d5db;border-radius:.5rem;outline:none;transition:border-color .15s,box-shadow .15s;background:#fff; }
+    .form-input:focus { border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.25); }
+  </style>
+</head>
+<body class="bg-gray-50 font-sans min-h-screen">
+
+  <nav class="bg-primary-700 text-white px-6 py-4 flex items-center justify-between shadow sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <img src="/assets/img/aw.webp" alt="School Logo" class="w-9 h-9 object-contain rounded-lg">
+      <span class="font-bold text-lg">ACES Research System</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <span id="user-name" class="text-sm text-primary-100"></span>
+      <button onclick="logout()" class="text-sm bg-primary-800 hover:bg-primary-900 px-3 py-1.5 rounded-lg transition-colors">Sign out</button>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-6 py-8">
+    <div class="flex items-start justify-between gap-4 mb-6 flex-wrap">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Submission Requirements &amp; Deadlines</h1>
+        <p class="text-sm text-gray-500 mt-0.5">Set and manage required student submissions and deadlines for every defense stage</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <a id="back-dashboard-btn" href="/pages/admin/dashboard.html"
+          class="inline-flex items-center gap-1.5 text-sm bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 px-3.5 py-2 rounded-lg font-medium shadow-sm transition-colors">
+          &larr; Back to Dashboard
+        </a>
+        <a href="/pages/student-progress.html"
+          class="inline-flex items-center gap-1.5 text-sm bg-teal-50 border border-teal-200 text-teal-800 hover:bg-teal-100 px-3.5 py-2 rounded-lg font-semibold shadow-sm transition-colors">
+          View Student Progress
+        </a>
+        <button onclick="openReqModal()"
+          class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Add Requirement
+        </button>
+      </div>
+    </div>
+
+    <div id="alert" class="hidden mb-4 px-4 py-3 rounded-lg text-sm font-medium"></div>
+
+    <!-- Filters -->
+    <div class="bg-white border border-gray-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3 mb-6 shadow-sm">
+      <div class="relative flex-1 min-w-56">
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 105 11a6 6 0 0012 0z"/>
+        </svg>
+        <input id="f-search" type="text" placeholder="Search requirements or required documents…"
+          class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
+      </div>
+      <select id="f-stage" class="form-input w-auto text-sm py-2">
+        <option value="">All Defense Stages</option>
+        <option value="proposal">Proposal Defense</option>
+        <option value="outline">Outline Defense</option>
+        <option value="pre-final">Pre-Final Defense</option>
+        <option value="final">Final Defense</option>
+      </select>
+      <select id="f-dept" class="form-input w-auto text-sm py-2">
+        <option value="">All Programs</option>
+      </select>
+      <button onclick="resetFilters()" class="px-3 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Reset</button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading-state" class="bg-white border border-gray-200 rounded-xl p-10 text-center text-sm text-gray-400 shadow-sm">Loading requirements…</div>
+
+    <!-- Empty -->
+    <div id="empty-state" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center max-w-lg mx-auto">
+      <h3 class="text-lg font-bold text-gray-900 mb-1">No requirements set yet</h3>
+      <p class="text-sm text-gray-500 mb-6">Configure submission requirements and deadlines for Proposal, Outline, Pre-Final, and Final Defense.</p>
+      <button onclick="openReqModal()" class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm">
+        + Create First Requirement
+      </button>
+    </div>
+
+    <!-- Grid -->
+    <div id="req-grid" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+  </div>
+
+  <!-- Create / Edit Requirement Modal -->
+  <div id="req-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 id="req-modal-title" class="text-lg font-bold text-gray-900">Add Defense Requirement</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Define required student submissions and deadline for a defense stage</p>
+        </div>
+        <button type="button" onclick="closeReqModal()" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form id="req-form" class="space-y-4">
+        <input type="hidden" id="req-id">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Defense Stage <span class="text-red-500">*</span></label>
+            <select id="req-stage" class="form-input" required>
+              <option value="proposal">Proposal Defense</option>
+              <option value="outline">Outline Defense</option>
+              <option value="pre-final">Pre-Final Defense</option>
+              <option value="final">Final Defense</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Target Program</label>
+            <select id="req-dept" class="form-input">
+              <option value="">All Programs</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Requirement Title <span class="text-red-500">*</span></label>
+          <input id="req-title" type="text" maxlength="255" placeholder="e.g. Proposal Defense Requirements" class="form-input" required>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Required Documents <span class="text-xs font-normal text-gray-400">(one per line)</span></label>
+          <textarea id="req-docs" rows="3" placeholder="e.g.&#10;Title Proposal Form&#10;Chapters 1–3 Manuscript&#10;Adviser Endorsement Slip" class="form-input"></textarea>
+          <p class="text-xs text-gray-400 mt-1">Students can upload multiple files to satisfy these required documents.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Instructions / Notes</label>
+          <textarea id="req-description" rows="2" placeholder="Formatting instructions or submission guidelines…" class="form-input"></textarea>
+        </div>
+
+        <div id="sets-picker-wrap">
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-sm font-semibold text-gray-700">Target Set (Section) <span class="text-xs font-normal text-gray-400">(optional)</span></label>
+            <div class="flex items-center gap-2 text-xs">
+              <button type="button" onclick="selectAllSets(true)" class="text-primary-600 font-medium">Select All</button>
+              <span class="text-gray-300">|</span>
+              <button type="button" onclick="selectAllSets(false)" class="text-gray-500">Clear</button>
+            </div>
+          </div>
+          <div id="sets-checkbox-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 bg-gray-50 border border-gray-200 rounded-lg max-h-32 overflow-y-auto">
+            <p class="text-xs text-gray-400 col-span-full">Loading sets…</p>
+          </div>
+          <div class="flex items-center gap-2 mt-2">
+            <input id="custom-set-input" type="text" placeholder="Add set (e.g. Set C)…" class="flex-1 border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <button type="button" onclick="addCustomSet()" class="px-2.5 py-1.5 text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg border border-gray-200">+ Add</button>
+          </div>
+          <p class="text-xs text-gray-400 mt-1">Leave unchecked to apply to <strong>All Sets</strong>.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Submission Deadline <span class="text-red-500">*</span></label>
+          <input id="req-deadline" type="datetime-local" class="form-input" required>
+        </div>
+
+        <p id="req-error" class="text-sm text-red-600 hidden"></p>
+
+        <div class="flex justify-end gap-3 pt-3 border-t border-gray-100">
+          <button type="button" onclick="closeReqModal()" class="text-sm border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50">Cancel</button>
+          <button type="submit" id="req-submit-btn" class="text-sm bg-primary-600 text-white font-semibold px-5 py-2 rounded-lg hover:bg-primary-700">Save Requirement</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- View Submissions Modal -->
+  <div id="submissions-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-4xl p-6 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+        <div>
+          <h2 id="sub-modal-title" class="text-lg font-bold text-gray-900">Submissions</h2>
+          <p id="sub-modal-meta" class="text-xs text-gray-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeSubmissionsModal()" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <div class="overflow-y-auto flex-1 py-4">
+        <div id="sub-modal-loading" class="text-center text-sm text-gray-400 py-10">Loading submissions…</div>
+        <div id="sub-modal-empty" class="hidden text-center py-12 text-gray-400 text-sm">No submissions or drafts yet for this requirement.</div>
+        <div id="sub-modal-list" class="hidden space-y-3"></div>
+      </div>
+
+      <div class="pt-3 border-t border-gray-100 flex justify-end">
+        <button type="button" onclick="closeSubmissionsModal()" class="text-sm border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/utils.js"></script>
+  <script>
+    function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    async function http(fn) { const r = await fn(); const j = await r.json(); if (!r.ok) throw j; return j; }
+    const get   = p      => http(() => apiGet(p));
+    const post  = (p, b) => http(() => apiPost(p, b));
+    const patch = (p, b) => http(() => apiPatch(p, b));
+    const del   = p      => http(() => apiDelete(p));
+
+    const STAGE_LABEL = { proposal: 'Proposal', outline: 'Outline', 'pre-final': 'Pre-Final', final: 'Final' };
+    const STAGE_BADGE = {
+      proposal:    'bg-blue-100 text-blue-800',
+      outline:     'bg-indigo-100 text-indigo-800',
+      'pre-final': 'bg-amber-100 text-amber-800',
+      final:       'bg-green-100 text-green-800',
+    };
+
+    let requirements = [];
+    let departments = [];
+    let knownSets = [];
+    let searchTimer = null;
+
+    function showAlert(msg, type = 'success') {
+      const el = document.getElementById('alert');
+      el.textContent = msg;
+      el.className = `mb-4 px-4 py-3 rounded-lg text-sm font-medium ${type === 'success'
+        ? 'bg-green-50 border border-green-200 text-green-800'
+        : 'bg-red-50 border border-red-200 text-red-800'}`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    requireAuthAsync('admin', 'superadmin').then(async user => {
+      if (!user) return;
+      document.getElementById('user-name').textContent = user.full_name || 'Research Office';
+      if (user.role === 'superadmin') {
+        document.getElementById('back-dashboard-btn').href = '/pages/superadmin/dashboard.html';
+      }
+
+      await Promise.all([loadMeta(), loadRequirements()]);
+
+      ['f-stage', 'f-dept'].forEach(id => document.getElementById(id).addEventListener('change', loadRequirements));
+      document.getElementById('f-search').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadRequirements, 300);
+      });
+    });
+
+    async function loadMeta() {
+      try {
+        const [deptRes, metaRes] = await Promise.all([
+          get('/api/v1/departments'),
+          get('/api/v1/activities/meta/sets'),
+        ]);
+        departments = deptRes.data || [];
+        const filterDept = document.getElementById('f-dept');
+        const modalDept = document.getElementById('req-dept');
+        departments.forEach(d => {
+          const opt1 = new Option(`${d.code} – ${d.name}`, d.id);
+          const opt2 = new Option(`${d.code} – ${d.name}`, d.id);
+          filterDept.appendChild(opt1);
+          modalDept.appendChild(opt2);
+        });
+
+        const setsData = metaRes.data?.sets || [];
+        knownSets = [...new Set(setsData.map(s => s.set_name).filter(Boolean))].sort();
+        renderSetCheckboxes();
+      } catch (_) {}
+    }
+
+    function renderSetCheckboxes(selected = []) {
+      const container = document.getElementById('sets-checkbox-grid');
+      if (!knownSets.length) {
+        container.innerHTML = '<p class="text-xs text-gray-400 col-span-full">No sets found. Add one below if needed.</p>';
+        return;
+      }
+      const selSet = new Set(selected.map(s => s.toLowerCase()));
+      container.innerHTML = knownSets.map(s => `
+        <label class="flex items-center gap-2 p-1.5 rounded bg-white border border-gray-200 text-xs text-gray-700 hover:bg-gray-100 cursor-pointer">
+          <input type="checkbox" name="target_set" value="${esc(s)}" ${selSet.has(s.toLowerCase()) ? 'checked' : ''} class="set-checkbox rounded border-gray-300 text-primary-600">
+          <span class="truncate font-medium">${esc(s)}</span>
+        </label>`).join('');
+    }
+
+    function selectAllSets(checked) {
+      document.querySelectorAll('.set-checkbox').forEach(cb => { cb.checked = checked; });
+    }
+
+    function addCustomSet() {
+      const input = document.getElementById('custom-set-input');
+      const val = input.value.trim();
+      if (!val) return;
+      if (!knownSets.includes(val)) knownSets.push(val);
+      const existingChecked = Array.from(document.querySelectorAll('.set-checkbox:checked')).map(c => c.value);
+      existingChecked.push(val);
+      renderSetCheckboxes(existingChecked);
+      input.value = '';
+    }
+
+    async function loadRequirements() {
+      const params = new URLSearchParams();
+      const search = document.getElementById('f-search').value.trim();
+      const stage  = document.getElementById('f-stage').value;
+      const dept   = document.getElementById('f-dept').value;
+      if (search) params.set('search', search);
+      if (stage)  params.set('defense_type', stage);
+      if (dept)   params.set('department_id', dept);
+
+      document.getElementById('loading-state').classList.remove('hidden');
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('req-grid').classList.add('hidden');
+
+      try {
+        const res = await get(`/api/v1/activities?${params}`);
+        requirements = res.data || [];
+        document.getElementById('loading-state').classList.add('hidden');
+
+        if (!requirements.length) {
+          document.getElementById('empty-state').classList.remove('hidden');
+          return;
+        }
+        renderRequirements();
+        document.getElementById('req-grid').classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('loading-state').classList.add('hidden');
+        showAlert(err?.message || 'Failed to load requirements.', 'error');
+      }
+    }
+
+    function renderRequirements() {
+      const grid = document.getElementById('req-grid');
+      grid.innerHTML = requirements.map(a => {
+        const deadlineDate = new Date(a.deadline);
+        const isPast = deadlineDate < new Date();
+        const formattedDeadline = deadlineDate.toLocaleString('en-PH', {
+          month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        const stageKey = a.defense_type || 'proposal';
+        const reqDocs = Array.isArray(a.required_documents) ? a.required_documents : [];
+
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2.5 flex-wrap">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded text-xs font-bold ${STAGE_BADGE[stageKey] || 'bg-gray-100 text-gray-700'}">${esc(STAGE_LABEL[stageKey] || stageKey)}</span>
+                  <span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">${esc(a.department_code || 'All Programs')}</span>
+                  <span class="px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">${esc(a.set_name || 'All Sets')}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${isPast ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}">
+                  ${isPast ? 'Past Due' : 'Open'}
+                </span>
+              </div>
+
+              <h3 class="font-bold text-gray-900 text-base mb-1">${esc(a.title)}</h3>
+              ${a.description ? `<p class="text-xs text-gray-500 mb-3">${esc(a.description)}</p>` : ''}
+
+              ${reqDocs.length ? `
+                <div class="mb-3 bg-gray-50 border border-gray-200 rounded-lg p-2.5">
+                  <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1">Required Documents</p>
+                  <ul class="text-xs text-gray-700 space-y-0.5 list-disc list-inside">
+                    ${reqDocs.map(d => `<li>${esc(d)}</li>`).join('')}
+                  </ul>
+                </div>` : ''}
+
+              <div class="bg-gray-50 rounded-lg p-2.5 mb-4 text-xs space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-gray-400">Deadline:</span>
+                  <span class="font-semibold ${isPast ? 'text-red-700' : 'text-gray-800'}">${formattedDeadline}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-gray-400">Submitted / Drafts:</span>
+                  <span class="font-semibold text-primary-700">${a.submission_count || 0} submitted · ${a.draft_count || 0} draft</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-gray-100">
+              <button onclick="viewSubmissions(${a.id})"
+                class="text-xs font-semibold bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 px-3 py-1.5 rounded-lg transition-colors">
+                View Submissions (${a.submission_count || 0})
+              </button>
+              <div class="flex items-center gap-1">
+                <button onclick="openReqModal(${a.id})"
+                  class="text-xs font-semibold text-gray-600 hover:text-primary-700 px-2.5 py-1.5 hover:bg-gray-100 rounded-lg transition-colors">
+                  Edit
+                </button>
+                <button onclick="deleteReq(${a.id}, '${esc(a.title).replace(/'/g, '&#39;')}')"
+                  class="text-xs text-red-500 hover:text-red-700 p-1.5 hover:bg-red-50 rounded-lg transition-colors" title="Delete">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function openReqModal(id = null) {
+      document.getElementById('req-error').classList.add('hidden');
+      document.getElementById('custom-set-input').value = '';
+
+      if (id) {
+        const a = requirements.find(x => x.id === id);
+        if (!a) return;
+        document.getElementById('req-modal-title').textContent = 'Edit Defense Requirement';
+        document.getElementById('req-id').value = a.id;
+        document.getElementById('req-stage').value = a.defense_type || 'proposal';
+        document.getElementById('req-dept').value = a.department_id || '';
+        document.getElementById('req-title').value = a.title || '';
+        document.getElementById('req-docs').value = (a.required_documents || []).join('\n');
+        document.getElementById('req-description').value = a.description || '';
+        const d = new Date(a.deadline);
+        document.getElementById('req-deadline').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        if (a.set_name && !knownSets.includes(a.set_name)) knownSets.push(a.set_name);
+        renderSetCheckboxes(a.set_name ? [a.set_name] : []);
+      } else {
+        document.getElementById('req-modal-title').textContent = 'Add Defense Requirement';
+        document.getElementById('req-id').value = '';
+        document.getElementById('req-stage').value = 'proposal';
+        document.getElementById('req-dept').value = '';
+        document.getElementById('req-title').value = '';
+        document.getElementById('req-docs').value = '';
+        document.getElementById('req-description').value = '';
+        const d = new Date();
+        d.setDate(d.getDate() + 7);
+        d.setHours(23, 59, 0, 0);
+        document.getElementById('req-deadline').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        renderSetCheckboxes([]);
+      }
+      document.getElementById('req-modal').classList.remove('hidden');
+    }
+
+    function closeReqModal() { document.getElementById('req-modal').classList.add('hidden'); }
+
+    document.getElementById('req-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const errEl = document.getElementById('req-error');
+      errEl.classList.add('hidden');
+
+      const id = document.getElementById('req-id').value;
+      const defense_type = document.getElementById('req-stage').value;
+      const deptRaw = document.getElementById('req-dept').value;
+      const department_id = deptRaw ? parseInt(deptRaw, 10) : null;
+      const title = document.getElementById('req-title').value.trim();
+      const description = document.getElementById('req-description').value.trim() || null;
+      const required_documents = document.getElementById('req-docs').value
+        .split('\n').map(s => s.trim()).filter(Boolean);
+      const deadlineRaw = document.getElementById('req-deadline').value;
+
+      const checkedSets = Array.from(document.querySelectorAll('.set-checkbox:checked')).map(c => c.value.trim()).filter(Boolean);
+      const customSet = document.getElementById('custom-set-input').value.trim();
+      if (customSet && !checkedSets.includes(customSet)) checkedSets.push(customSet);
+
+      if (!title || !deadlineRaw) {
+        errEl.textContent = 'Requirement title and deadline are required.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('req-submit-btn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+
+      try {
+        if (id) {
+          await patch(`/api/v1/activities/${id}`, {
+            defense_type,
+            department_id,
+            set_name: checkedSets[0] || null,
+            title,
+            description,
+            required_documents,
+            deadline: new Date(deadlineRaw).toISOString(),
+          });
+          showAlert('Requirement updated.', 'success');
+        } else {
+          await post('/api/v1/activities', {
+            defense_type,
+            department_id,
+            set_names: checkedSets.length ? checkedSets : null,
+            set_name: checkedSets.length === 1 ? checkedSets[0] : null,
+            title,
+            description,
+            required_documents,
+            deadline: new Date(deadlineRaw).toISOString(),
+          });
+          showAlert('Requirement created.', 'success');
+        }
+        closeReqModal();
+        await loadRequirements();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Failed to save requirement.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save Requirement';
+      }
+    });
+
+    async function deleteReq(id, title) {
+      if (!confirm(`Delete requirement "${title}"? All student submissions for it will also be removed.`)) return;
+      try {
+        await del(`/api/v1/activities/${id}`);
+        showAlert('Requirement deleted.', 'success');
+        await loadRequirements();
+      } catch (err) {
+        showAlert(err?.message || 'Failed to delete requirement.', 'error');
+      }
+    }
+
+    async function openFile(url) {
+      try {
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+        if (!res.ok) { showAlert('Could not open file.', 'error'); return; }
+        const blob = await res.blob();
+        window.open(URL.createObjectURL(blob), '_blank');
+      } catch (_) {
+        showAlert('Failed to open file.', 'error');
+      }
+    }
+
+    async function viewSubmissions(activityId) {
+      const act = requirements.find(a => a.id === activityId);
+      document.getElementById('sub-modal-title').textContent = act ? `Submissions: ${act.title}` : 'Submissions';
+      const fmtDl = act ? new Date(act.deadline).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      document.getElementById('sub-modal-meta').textContent = `${STAGE_LABEL[act?.defense_type] || ''} Defense · Deadline: ${fmtDl}`;
+
+      document.getElementById('submissions-modal').classList.remove('hidden');
+      document.getElementById('sub-modal-loading').classList.remove('hidden');
+      document.getElementById('sub-modal-empty').classList.add('hidden');
+      document.getElementById('sub-modal-list').classList.add('hidden');
+
+      try {
+        const res = await get(`/api/v1/activities/${activityId}/submissions`);
+        const subs = res.data || [];
+        document.getElementById('sub-modal-loading').classList.add('hidden');
+        if (!subs.length) {
+          document.getElementById('sub-modal-empty').classList.remove('hidden');
+          return;
+        }
+        document.getElementById('sub-modal-list').innerHTML = subs.map(s => {
+          const statusBadge = s.status === 'draft'
+            ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Draft</span>'
+            : (s.is_late
+                ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Submitted Late</span>'
+                : '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Submitted On Time</span>');
+          const filesHtml = (s.files || []).map(f => {
+            const url = f.id
+              ? `/api/v1/activities/${activityId}/files/${f.id}`
+              : `/api/v1/activities/${activityId}/submissions/${s.id}/file`;
+            return `<button type="button" onclick="openFile('${url}')"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 px-2.5 py-1 rounded-lg">
+              ${esc(f.file_name)}
+            </button>`;
+          }).join('');
+          return `
+            <div class="border border-gray-200 rounded-xl p-4 bg-gray-50/70 space-y-2">
+              <div class="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <p class="font-bold text-gray-900 text-sm">${esc(s.group_name)} ${s.department_code ? `<span class="text-xs font-semibold text-blue-700">(${esc(s.department_code)})</span>` : ''}</p>
+                  <p class="text-xs text-gray-500">By ${esc(s.submitter_name)} · ${s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-PH') : 'Draft updated ' + new Date(s.updated_at).toLocaleString('en-PH')}</p>
+                </div>
+                ${statusBadge}
+              </div>
+              ${s.comments ? `<p class="text-xs text-gray-600 bg-white border border-gray-200 rounded p-2">${esc(s.comments)}</p>` : ''}
+              <div class="flex flex-wrap gap-2">${filesHtml || '<span class="text-xs text-gray-400 italic">No files attached</span>'}</div>
+            </div>`;
+        }).join('');
+        document.getElementById('sub-modal-list').classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('sub-modal-loading').classList.add('hidden');
+        document.getElementById('sub-modal-empty').classList.remove('hidden');
+        document.getElementById('sub-modal-empty').textContent = err?.message || 'Failed to load submissions.';
+      }
+    }
+
+    function closeSubmissionsModal() { document.getElementById('submissions-modal').classList.add('hidden'); }
+
+    function resetFilters() {
+      document.getElementById('f-search').value = '';
+      document.getElementById('f-stage').value = '';
+      document.getElementById('f-dept').value = '';
+      loadRequirements();
+    }
+  </script>
+</body>
+</html>

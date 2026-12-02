@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Progress Dashboard – ACES Research System</title>
+  <link rel="icon" type="image/webp" href="/assets/img/aw.webp">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    .form-input { padding:.5rem .75rem;font-size:.875rem;border:1px solid #d1d5db;border-radius:.5rem;outline:none;transition:border-color .15s,box-shadow .15s;background:#fff; }
+    .form-input:focus { border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.25); }
+    .prog-pill { padding:.45rem .9rem; font-size:.8rem; font-weight:600; border-radius:9999px; border:1px solid #e5e7eb; background:#fff; color:#4b5563; transition:all .15s; cursor:pointer; white-space:nowrap; }
+    .prog-pill:hover { border-color:#86efac; color:#15803d; background:#f0fdf4; }
+    .prog-pill.active { background:#15803d; color:#fff; border-color:#15803d; }
+  </style>
+</head>
+<body class="bg-gray-50 font-sans min-h-screen">
+
+  <!-- Navbar -->
+  <nav class="bg-primary-700 text-white px-6 py-4 flex items-center justify-between shadow sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <img src="/assets/img/aw.webp" alt="School Logo" class="w-9 h-9 object-contain rounded-lg">
+      <span class="font-bold text-lg">ACES Research System</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <span id="user-name" class="text-sm text-primary-100"></span>
+      <button onclick="logout()" class="text-sm bg-primary-800 hover:bg-primary-900 px-3 py-1.5 rounded-lg transition-colors">Sign out</button>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-6 py-8">
+
+    <!-- Header -->
+    <div class="mb-6 flex items-start justify-between flex-wrap gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Student Progress Dashboard</h1>
+        <p class="text-sm text-gray-500 mt-0.5">Track required defense documents and group submission status from Proposal to Final Defense</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <a id="manage-req-btn" href="/pages/admin/requirements.html"
+          class="hidden inline-flex items-center gap-1.5 text-sm bg-primary-600 hover:bg-primary-700 text-white px-3.5 py-2 rounded-lg font-semibold shadow-sm transition-colors">
+          Manage Requirements &amp; Deadlines
+        </a>
+        <a id="student-submit-btn" href="/pages/student/activities.html"
+          class="hidden inline-flex items-center gap-1.5 text-sm bg-primary-600 hover:bg-primary-700 text-white px-3.5 py-2 rounded-lg font-semibold shadow-sm transition-colors">
+          Submit My Requirements
+        </a>
+        <a id="back-dashboard-btn" href="/pages/admin/dashboard.html"
+          class="inline-flex items-center gap-1.5 text-sm bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 px-3.5 py-2 rounded-lg font-medium shadow-sm transition-colors">
+          &larr; Back to Dashboard
+        </a>
+      </div>
+    </div>
+
+    <!-- Summary Stats -->
+    <div id="stats-row" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6"></div>
+
+    <!-- Required Documents Reference Card -->
+    <div class="bg-white border border-gray-200 rounded-xl p-4 mb-5 shadow-sm">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <div>
+          <h2 class="text-sm font-bold text-gray-900">Required Submissions per Defense Stage</h2>
+          <p class="text-xs text-gray-500">Set and managed by the Research Office</p>
+        </div>
+      </div>
+      <div id="stage-req-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="text-xs text-gray-400">Loading requirements…</div>
+      </div>
+    </div>
+
+    <!-- Search & Filters -->
+    <div class="bg-white border border-gray-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-3 mb-4 shadow-sm">
+      <div class="relative flex-1 min-w-60">
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 105 11a6 6 0 0012 0z"/>
+        </svg>
+        <input id="f-search" type="text" placeholder="Search student name, student number, group name, or title…"
+          class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
+      </div>
+      <select id="f-school-year" class="form-input text-sm py-2">
+        <option value="">All School Years</option>
+      </select>
+      <select id="f-stage" class="form-input text-sm py-2">
+        <option value="">All Defense Stages</option>
+        <option value="proposal">Proposal Defense</option>
+        <option value="outline">Outline Defense</option>
+        <option value="pre-final">Pre-Final Defense</option>
+        <option value="final">Final Defense</option>
+      </select>
+      <button onclick="resetFilters()" class="px-3 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">Reset</button>
+    </div>
+
+    <!-- Program Tabs -->
+    <div id="program-tabs" class="flex items-center gap-2 overflow-x-auto pb-2 mb-5"></div>
+
+    <!-- Content grouped by Academic Program -->
+    <div id="progress-content" class="space-y-6">
+      <div class="bg-white border border-gray-200 rounded-xl p-10 text-center text-sm text-gray-400 shadow-sm">Loading student progress…</div>
+    </div>
+
+  </div>
+
+  <!-- Group Requirements Detail Modal -->
+  <div id="detail-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div>
+          <h2 id="modal-title" class="text-lg font-bold text-gray-900">Group Submission Progress</h2>
+          <p id="modal-subtitle" class="text-xs text-gray-500 mt-0.5"></p>
+        </div>
+        <button onclick="closeDetailModal()" class="text-gray-400 hover:text-gray-600">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="overflow-y-auto px-6 py-5 space-y-5 flex-1"></div>
+      <div class="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3">
+        <a id="modal-student-upload-link" href="/pages/student/activities.html" class="hidden px-4 py-2 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors">
+          Upload / Submit Files
+        </a>
+        <button onclick="closeDetailModal()" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/utils.js"></script>
+  <script>
+    function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    async function http(fn) { const r = await fn(); const j = await r.json(); if (!r.ok) throw j; return j; }
+    const get = p => http(() => apiGet(p));
+
+    const STAGES = [
+      { key: 'proposal',    label: 'Proposal' },
+      { key: 'outline',     label: 'Outline' },
+      { key: 'pre-final',   label: 'Pre-Final' },
+      { key: 'final',       label: 'Final' },
+    ];
+
+    const DASHBOARD_BY_ROLE = {
+      admin:      '/pages/admin/dashboard.html',
+      superadmin: '/pages/superadmin/dashboard.html',
+      instructor: '/pages/instructor/dashboard.html',
+      panelist:   '/pages/panelist/dashboard.html',
+      student:    '/pages/student/dashboard.html',
+    };
+
+    function fmtDate(d) {
+      if (!d) return '–';
+      return new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+    function fmtDateTime(d) {
+      if (!d) return '–';
+      return new Date(d).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    let currentUser = null;
+    let allPrograms = [];
+    let allRequirements = [];
+    let allGroups = [];
+    let selectedDeptId = '';
+    let searchTimer = null;
+
+    requireAuthAsync('admin', 'superadmin', 'instructor', 'panelist', 'student').then(async user => {
+      if (!user) return;
+      if (user.role === 'student' && !(await requireVerifiedStudent())) return;
+      currentUser = user;
+      document.getElementById('user-name').textContent = user.full_name || user.email;
+      document.getElementById('back-dashboard-btn').href = DASHBOARD_BY_ROLE[user.role] || '/';
+
+      if (user.role === 'admin' || user.role === 'superadmin') {
+        document.getElementById('manage-req-btn').classList.remove('hidden');
+      } else if (user.role === 'student') {
+        document.getElementById('student-submit-btn').classList.remove('hidden');
+      }
+
+      await loadSchoolYears();
+      await loadProgress();
+
+      document.getElementById('f-search').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadProgress, 300);
+      });
+      document.getElementById('f-school-year').addEventListener('change', loadProgress);
+      document.getElementById('f-stage').addEventListener('change', loadProgress);
+    });
+
+    async function loadSchoolYears() {
+      try {
+        const res = await get('/api/v1/school-years');
+        const sel = document.getElementById('f-school-year');
+        (res.data || []).forEach(y => {
+          const o = document.createElement('option');
+          o.value = y.label;
+          o.textContent = y.label;
+          sel.appendChild(o);
+        });
+      } catch (_) {}
+    }
+
+    let reqSeq = 0;
+    async function loadProgress() {
+      const seq = ++reqSeq;
+      const params = new URLSearchParams();
+      const search = document.getElementById('f-search').value.trim();
+      const sy     = document.getElementById('f-school-year').value;
+      const stage  = document.getElementById('f-stage').value;
+
+      if (search) params.set('search', search);
+      if (sy)     params.set('school_year', sy);
+      if (stage)  params.set('defense_type', stage);
+
+      const content = document.getElementById('progress-content');
+      content.innerHTML = '<div class="bg-white border border-gray-200 rounded-xl p-10 text-center text-sm text-gray-400 shadow-sm">Loading student progress…</div>';
+
+      try {
+        const res = await get(`/api/v1/activities/progress?${params}`);
+        if (seq !== reqSeq) return;
+        allPrograms     = res.data?.programs || [];
+        allRequirements = res.data?.requirements || [];
+        allGroups       = res.data?.groups || [];
+
+        renderRequirementsSummary();
+        renderProgramTabs();
+        renderFilteredView();
+      } catch (err) {
+        if (seq !== reqSeq) return;
+        content.innerHTML = `<div class="bg-white border border-red-200 rounded-xl p-8 text-center text-sm text-red-600">${esc(err?.message || 'Failed to load student progress.')}</div>`;
+      }
+    }
+
+    function renderRequirementsSummary() {
+      const container = document.getElementById('stage-req-summary');
+      container.innerHTML = STAGES.map(st => {
+        const stageReqs = allRequirements.filter(r =>
+          r.defense_type === st.key &&
+          (!selectedDeptId || r.department_id == null || String(r.department_id) === selectedDeptId)
+        );
+        return `
+          <div class="border border-gray-200 rounded-lg p-3 bg-gray-50/70">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-gray-800">${st.label} Defense</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-gray-200 text-gray-600">${stageReqs.length} req${stageReqs.length === 1 ? '' : 's'}</span>
+            </div>
+            ${stageReqs.length ? `
+              <ul class="space-y-1 text-xs text-gray-600">
+                ${stageReqs.map(r => {
+                  const docs = r.required_documents || [];
+                  return `
+                    <li class="bg-white border border-gray-100 rounded p-2">
+                      <p class="font-semibold text-gray-800">${esc(r.title)}</p>
+                      ${docs.length ? `<p class="text-[11px] text-gray-500 mt-0.5">Docs: ${esc(docs.join(', '))}</p>` : ''}
+                      <p class="text-[11px] text-gray-400 mt-0.5">Due ${fmtDate(r.deadline)}${r.department_code ? ' · ' + esc(r.department_code) : ''}</p>
+                    </li>`;
+                }).join('')}
+              </ul>` : '<p class="text-[11px] text-gray-400 italic">No requirements set yet.</p>'}
+          </div>`;
+      }).join('');
+    }
+
+    function selectProgram(deptId) {
+      selectedDeptId = deptId ? String(deptId) : '';
+      renderRequirementsSummary();
+      renderProgramTabs();
+      renderFilteredView();
+    }
+
+    function renderProgramTabs() {
+      const container = document.getElementById('program-tabs');
+      const totalCount = allGroups.length;
+      const tabs = [
+        `<button type="button" onclick="selectProgram('')" class="prog-pill ${selectedDeptId === '' ? 'active' : ''}">All Programs (${totalCount})</button>`,
+        ...allPrograms.map(p => {
+          const active = selectedDeptId === String(p.id);
+          return `<button type="button" onclick="selectProgram('${p.id}')" class="prog-pill ${active ? 'active' : ''}">${esc(p.code)} (${p.group_count})</button>`;
+        }),
+      ];
+      container.innerHTML = tabs.join('');
+    }
+
+    function renderStats(groups) {
+      const completed = { proposal: 0, outline: 0, 'pre-final': 0, final: 0 };
+      groups.forEach(g => {
+        STAGES.forEach(st => {
+          if (g.stages?.[st.key]?.stage_status === 'completed') completed[st.key]++;
+        });
+      });
+
+      const cards = [
+        { label: 'Total Groups',        value: groups.length,          color: 'text-primary-700' },
+        { label: 'Proposal Complete',   value: completed.proposal,     color: 'text-blue-700' },
+        { label: 'Outline Complete',    value: completed.outline,      color: 'text-indigo-700' },
+        { label: 'Pre-Final Complete',  value: completed['pre-final'], color: 'text-amber-700' },
+        { label: 'Final Complete',      value: completed.final,        color: 'text-green-700' },
+      ];
+      document.getElementById('stats-row').innerHTML = cards.map(c => `
+        <div class="bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
+          <p class="text-xs font-medium text-gray-500 mb-0.5">${c.label}</p>
+          <p class="text-2xl font-bold ${c.color}">${c.value}</p>
+        </div>`).join('');
+    }
+
+    function stageProgressCellHtml(stageObj) {
+      if (!stageObj || stageObj.total_required === 0) {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-400">No Requirements</span>`;
+      }
+      let badgeCls = 'bg-gray-100 text-gray-600';
+      let summaryText = `${stageObj.submitted_count}/${stageObj.total_required} Submitted`;
+      if (stageObj.stage_status === 'completed') {
+        badgeCls = 'bg-green-100 text-green-800';
+      } else if (stageObj.stage_status === 'in_progress') {
+        badgeCls = 'bg-amber-100 text-amber-800';
+        if (stageObj.draft_count > 0 && stageObj.submitted_count === 0) {
+          summaryText = `${stageObj.draft_count} Draft`;
+        }
+      }
+
+      const itemsHtml = stageObj.requirements.map(req => {
+        let icon = '<span class="text-gray-400 font-bold">○</span>';
+        let txtCls = 'text-gray-500';
+        if (req.submission_status === 'submitted') {
+          icon = '<span class="text-green-600 font-bold">✓</span>';
+          txtCls = 'text-gray-800 font-medium';
+        } else if (req.submission_status === 'draft') {
+          icon = '<span class="text-amber-600 font-bold">✎</span>';
+          txtCls = 'text-amber-800 font-medium';
+        }
+        const docsLabel = (req.required_documents || []).length
+          ? `${req.title} (${req.required_documents.length} doc${req.required_documents.length === 1 ? '' : 's'})`
+          : req.title;
+        return `<div class="flex items-start gap-1 text-[11px] leading-tight ${txtCls}">${icon}<span class="line-clamp-1" title="${esc(docsLabel)}">${esc(req.title)}</span></div>`;
+      }).join('');
+
+      return `
+        <div class="space-y-1.5 min-w-[130px]">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${esc(summaryText)}</span>
+          <div class="space-y-0.5">${itemsHtml}</div>
+        </div>`;
+    }
+
+    function renderFilteredView() {
+      const visibleGroups = selectedDeptId
+        ? allGroups.filter(g => String(g.department_id) === selectedDeptId)
+        : allGroups;
+
+      renderStats(visibleGroups);
+
+      const content = document.getElementById('progress-content');
+      if (!visibleGroups.length) {
+        content.innerHTML = `
+          <div class="bg-white border border-gray-200 rounded-xl p-12 text-center shadow-sm">
+            <p class="text-sm font-semibold text-gray-600">No groups or students found</p>
+            <p class="text-xs text-gray-400 mt-1">Try adjusting your search query, academic program, or filters.</p>
+          </div>`;
+        return;
+      }
+
+      const sections = new Map();
+      visibleGroups.forEach(g => {
+        const key = g.department_id || 'other';
+        if (!sections.has(key)) {
+          sections.set(key, {
+            code: g.department_code || 'Other',
+            name: g.department_name || 'Unassigned Program',
+            items: [],
+          });
+        }
+        sections.get(key).items.push(g);
+      });
+
+      content.innerHTML = [...sections.values()].map(sec => `
+        <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-primary-100 text-primary-800">${esc(sec.code)}</span>
+              <h2 class="text-sm font-bold text-gray-800">${esc(sec.name)}</h2>
+            </div>
+            <span class="text-xs font-semibold text-gray-500">${sec.items.length} group${sec.items.length === 1 ? '' : 's'}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="bg-white border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  <th class="text-left px-4 py-3">Group &amp; Members</th>
+                  <th class="text-left px-4 py-3">Proposal</th>
+                  <th class="text-left px-4 py-3">Outline</th>
+                  <th class="text-left px-4 py-3">Pre-Final</th>
+                  <th class="text-left px-4 py-3">Final</th>
+                  <th class="text-right px-4 py-3">Details</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                ${sec.items.map(g => {
+                  const setLabel = g.set_name ? (g.set_name.toLowerCase().startsWith('set') ? g.set_name : 'Set ' + g.set_name) : '';
+                  const memberList = (g.members || []).map(m => m.name).filter(Boolean);
+                  return `
+                  <tr class="hover:bg-gray-50/80 transition-colors">
+                    <td class="px-4 py-3.5 max-w-xs">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-semibold text-gray-900">${esc(g.name)}</span>
+                        ${setLabel ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">${esc(setLabel)}</span>` : ''}
+                        ${g.school_year ? `<span class="text-[11px] text-gray-400">${esc(g.school_year)}</span>` : ''}
+                      </div>
+                      ${g.title ? `<p class="text-xs text-primary-700 font-medium italic mt-0.5 line-clamp-1">${esc(g.title)}</p>` : ''}
+                      ${memberList.length ? `<p class="text-xs text-gray-500 mt-1 line-clamp-2"><span class="font-medium text-gray-600">Students:</span> ${esc(memberList.join(', '))}</p>` : ''}
+                    </td>
+                    <td class="px-4 py-3.5 align-top">${stageProgressCellHtml(g.stages?.proposal)}</td>
+                    <td class="px-4 py-3.5 align-top">${stageProgressCellHtml(g.stages?.outline)}</td>
+                    <td class="px-4 py-3.5 align-top">${stageProgressCellHtml(g.stages?.['pre-final'])}</td>
+                    <td class="px-4 py-3.5 align-top">${stageProgressCellHtml(g.stages?.final)}</td>
+                    <td class="px-4 py-3.5 text-right align-top">
+                      <button onclick="openDetailModal(${g.id})"
+                        class="px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors whitespace-nowrap">
+                        View Requirements
+                      </button>
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`).join('');
+    }
+
+    async function openFile(url) {
+      try {
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+        if (!res.ok) { alert('Could not open file.'); return; }
+        const blob = await res.blob();
+        window.open(URL.createObjectURL(blob), '_blank');
+      } catch (_) {
+        alert('Failed to open file.');
+      }
+    }
+
+    function openDetailModal(groupId) {
+      const g = allGroups.find(x => x.id === groupId);
+      if (!g) return;
+
+      document.getElementById('modal-title').textContent = g.name;
+      document.getElementById('modal-subtitle').textContent =
+        `${g.department_code || ''} · ${g.department_name || ''} ${g.school_year ? '· S.Y. ' + g.school_year : ''}`;
+
+      const stuUploadLink = document.getElementById('modal-student-upload-link');
+      stuUploadLink.classList.toggle('hidden', !(currentUser && currentUser.role === 'student'));
+
+      const stagesHtml = STAGES.map((st, idx) => {
+        const stageObj = g.stages?.[st.key];
+        const reqs = stageObj?.requirements || [];
+        return `
+          <div class="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-primary-100 text-primary-800 text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+                <h4 class="font-bold text-gray-900 text-sm">${st.label} Defense</h4>
+              </div>
+              <span class="text-xs font-semibold text-gray-500">
+                ${stageObj?.total_required ? `${stageObj.submitted_count} / ${stageObj.total_required} submitted` : 'No requirements set'}
+              </span>
+            </div>
+
+            ${reqs.length ? reqs.map(r => {
+              let badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">Not Submitted</span>';
+              if (r.submission_status === 'submitted') {
+                badge = r.is_late
+                  ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">Submitted (Late)</span>'
+                  : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-green-100 text-green-800">Submitted</span>';
+              } else if (r.submission_status === 'draft') {
+                badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-100 text-yellow-800">Draft Saved</span>';
+              }
+
+              const reqDocs = r.required_documents || [];
+              const files = r.files || [];
+              const filesHtml = files.map(f => {
+                const url = f.id
+                  ? `/api/v1/activities/${r.id}/files/${f.id}`
+                  : `/api/v1/activities/${r.id}/submissions/${r.submission_id}/file`;
+                return `<button type="button" onclick="openFile('${url}')"
+                  class="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-200 px-2.5 py-1 rounded-lg">
+                  ${esc(f.file_name)}
+                </button>`;
+              }).join('');
+
+              return `
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
+                  <div class="flex items-start justify-between gap-2 flex-wrap">
+                    <div>
+                      <p class="font-semibold text-gray-900 text-sm">${esc(r.title)}</p>
+                      <p class="text-[11px] text-gray-500">Deadline: ${fmtDateTime(r.deadline)}</p>
+                    </div>
+                    ${badge}
+                  </div>
+                  ${reqDocs.length ? `
+                    <div class="text-xs text-gray-600">
+                      <span class="font-semibold text-gray-700">Required Documents:</span> ${esc(reqDocs.join(', '))}
+                    </div>` : ''}
+                  ${r.comments ? `<p class="text-xs text-gray-600 italic">"${esc(r.comments)}"</p>` : ''}
+                  ${files.length ? `<div class="flex flex-wrap gap-1.5 pt-1">${filesHtml}</div>` : ''}
+                </div>`;
+            }).join('') : '<p class="text-xs text-gray-400 italic">No submission requirements set for this stage.</p>'}
+          </div>`;
+      }).join('');
+
+      document.getElementById('modal-body').innerHTML = `
+        <div class="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-1">
+          ${g.title ? `<p class="text-sm font-semibold text-primary-800 italic">"${esc(g.title)}"</p>` : ''}
+          <p class="text-xs text-gray-600"><strong>Students:</strong> ${esc(g.member_names || '—')}</p>
+        </div>
+        <div class="space-y-3">${stagesHtml}</div>`;
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); }
+
+    function resetFilters() {
+      document.getElementById('f-search').value = '';
+      document.getElementById('f-school-year').value = '';
+      document.getElementById('f-stage').value = '';
+      selectedDeptId = '';
+      loadProgress();
+    }
+  </script>
+</body>
+</html>

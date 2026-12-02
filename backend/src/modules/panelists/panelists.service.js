@@ -30,6 +30,14 @@ async function listPanelists({ search, status, department_id, page, limit }) {
             u.department_id, u.max_groups,
             d.name AS department_name, d.code AS department_code,
             (SELECT COUNT(*) FROM schedule_panelists sp WHERE sp.panelist_id = u.id) AS schedules_count,
+            (SELECT COUNT(*)
+               FROM schedule_panelists sp_c
+               JOIN defense_schedules ds_c ON sp_c.schedule_id = ds_c.id
+              WHERE sp_c.panelist_id = u.id AND sp_c.role_label = 'chairperson' AND ds_c.status != 'cancelled') AS chairperson_count,
+            (SELECT COUNT(*)
+               FROM schedule_panelists sp_m
+               JOIN defense_schedules ds_m ON sp_m.schedule_id = ds_m.id
+              WHERE sp_m.panelist_id = u.id AND sp_m.role_label = 'member' AND ds_m.status != 'cancelled') AS member_count,
             (SELECT COUNT(DISTINCT sg.group_id)
                FROM schedule_panelists sp2
                JOIN defense_schedules ds2 ON sp2.schedule_id = ds2.id

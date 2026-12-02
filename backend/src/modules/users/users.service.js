@@ -42,8 +42,24 @@ async function listUsers({ search, role, status, page = 1, limit = 20, requester
     `SELECT u.id, u.first_name, u.last_name, u.email, u.student_number,
             u.is_active, u.is_email_verified, u.created_at, u.department_id,
             r.id AS role_id, r.name AS role,
-            d.name AS department_name, d.code AS department_code
-     ${base}
+            d.name AS department_name, d.code AS department_code,
+            COALESCE(pa.chairperson_count, 0)       AS chairperson_count,
+            COALESCE(pa.member_count, 0)            AS member_count,
+            COALESCE(pa.total_panel_assignments, 0) AS total_panel_assignments
+     FROM users u
+     JOIN roles r ON u.role_id = r.id
+     LEFT JOIN departments d ON u.department_id = d.id
+     LEFT JOIN (
+       SELECT sp.panelist_id,
+              SUM(CASE WHEN sp.role_label = 'chairperson' THEN 1 ELSE 0 END) AS chairperson_count,
+              SUM(CASE WHEN sp.role_label = 'member'      THEN 1 ELSE 0 END) AS member_count,
+              COUNT(*) AS total_panel_assignments
+       FROM schedule_panelists sp
+       JOIN defense_schedules ds ON sp.schedule_id = ds.id
+       WHERE ds.status != 'cancelled'
+       GROUP BY sp.panelist_id
+     ) pa ON pa.panelist_id = u.id
+     WHERE ${where}
      ORDER BY u.created_at DESC
      LIMIT ? OFFSET ?`,
     [...params, l, offset]

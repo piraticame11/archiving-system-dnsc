@@ -269,17 +269,24 @@
 
           <!-- Panelists -->
           <div>
-            <div class="flex items-center justify-between mb-1">
+            <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
               <label class="block text-sm font-medium text-gray-700">Panel
                 <span class="text-xs font-normal text-gray-400 ml-1">(1 chairperson, 3 members)</span>
               </label>
-              <select id="sched-dept-filter" onchange="filterPanelistsByDept()"
-                class="text-xs border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white">
-                <option value="">All Departments</option>
-              </select>
+              <div class="flex items-center gap-2">
+                <select id="sched-panel-sort" onchange="populatePanelistList()"
+                  class="text-xs border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white">
+                  <option value="load">Sort: Lowest Load</option>
+                  <option value="name">Sort: Name</option>
+                </select>
+                <select id="sched-dept-filter" onchange="filterPanelistsByDept()"
+                  class="text-xs border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white">
+                  <option value="">All Departments</option>
+                </select>
+              </div>
             </div>
             <div id="panel-count-summary" class="flex flex-wrap gap-2 mb-2 text-xs"></div>
-            <div id="panelist-list" class="border border-gray-300 rounded-lg p-3 max-h-44 overflow-y-auto space-y-2">
+            <div id="panelist-list" class="border border-gray-300 rounded-lg p-3 max-h-52 overflow-y-auto space-y-2">
               <p class="text-xs text-gray-400">Loading panelists…</p>
             </div>
             <p id="err-panel" class="text-xs text-red-600 mt-1 hidden"></p>
@@ -857,9 +864,17 @@
     function populatePanelistList() {
       const el       = document.getElementById('panelist-list');
       const deptId   = document.getElementById('sched-dept-filter')?.value || '';
-      const filtered = deptId
+      const sortBy   = document.getElementById('sched-panel-sort')?.value || 'load';
+      const filtered = (deptId
         ? allPanelists.filter(p => String(p.department_id) === deptId)
-        : allPanelists;
+        : [...allPanelists]
+      ).sort((a, b) => {
+        if (sortBy === 'load') {
+          const loadDiff = Number(a.total_panel_assignments || 0) - Number(b.total_panel_assignments || 0);
+          if (loadDiff !== 0) return loadDiff;
+        }
+        return `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`);
+      });
 
       if (!allPanelists.length) { el.innerHTML = '<p class="text-xs text-gray-400">No panelists available.</p>'; renderPanelSummary(); return; }
       if (!filtered.length)     { el.innerHTML = '<p class="text-xs text-gray-400">No panelists in this department.</p>'; renderPanelSummary(); return; }
@@ -878,13 +893,18 @@
           ${g.items.map(p => {
             const checked = Object.prototype.hasOwnProperty.call(panelistRoles, p.id);
             const role = panelistRoles[p.id] || 'member';
+            const chairCnt = Number(p.chairperson_count || 0);
+            const memberCnt = Number(p.member_count || 0);
             return `
-            <div class="flex items-center gap-2 mb-1">
-              <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <div class="flex items-center gap-2 mb-1.5 py-1 border-b border-gray-50 last:border-0">
+              <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0 flex-wrap">
                 <input type="checkbox" name="panelist" value="${p.id}" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                   ${checked ? 'checked' : ''} onchange="togglePanelist(${p.id}, this.checked)">
                 <span class="text-sm text-gray-700 truncate">${esc(p.first_name + ' ' + p.last_name)}${p.role === 'instructor' ? ' <span class="text-[11px] text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded font-medium">Research Adviser</span>' : ''}</span>
-                <span class="text-xs text-gray-400 truncate">${esc(p.email || '')}</span>
+                <span class="inline-flex items-center gap-1 flex-shrink-0" title="Non-cancelled assignments as Chairperson or Panel Member">
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded border ${chairCnt > 0 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-gray-50 text-gray-500 border-gray-200'}">Chair: ${chairCnt}</span>
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded border ${memberCnt > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-50 text-gray-500 border-gray-200'}">Member: ${memberCnt}</span>
+                </span>
               </label>
               ${checked ? `
                 <select class="text-xs border border-gray-300 rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-primary-500 bg-white flex-shrink-0"
@@ -1062,6 +1082,7 @@
         if(id){ await patch(`/api/v1/schedules/${id}`,body); showAlert('Schedule updated.','success'); }
         else   { await post('/api/v1/schedules',body);       showAlert('Schedule created.','success'); }
         closeScheduleModal();
+        prefetchDropdowns();
         if(activeTab==='list') loadSchedules(); else renderCalendar();
       } catch(err){
         alertEl.textContent=err?.message||'Failed to save schedule.';
@@ -1193,6 +1214,7 @@
       try {
         await patch(`/api/v1/schedules/${statusTargetId}/status`,{status});
         closeStatusModal(); showAlert('Status updated.','success');
+        prefetchDropdowns();
         if(activeTab==='list') loadSchedules(); else renderCalendar();
       } catch(err){ alertEl.textContent=err?.message||'Failed.'; alertEl.classList.remove('hidden'); }
       finally { btn.disabled=false; btn.textContent='Update Status'; }
@@ -1204,6 +1226,7 @@
       try {
         await del(`/api/v1/schedules/${id}`);
         showAlert('Schedule deleted.','success');
+        prefetchDropdowns();
         if(activeTab==='list') loadSchedules(); else renderCalendar();
       } catch(err){ showAlert(err?.message||'Failed to delete.','error'); }
     }
@@ -1377,6 +1400,7 @@
 
         if (scheduled.length) {
           showAlert(`Auto-scheduled ${scheduled.length} group(s).`, 'success');
+          prefetchDropdowns();
           if (activeTab === 'list') loadSchedules(); else renderCalendar();
           loadEligibleGroups();
         }
