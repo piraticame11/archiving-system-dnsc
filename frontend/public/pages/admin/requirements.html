@@ -136,25 +136,6 @@
           <textarea id="req-description" rows="2" placeholder="Formatting instructions or submission guidelines…" class="form-input"></textarea>
         </div>
 
-        <div id="sets-picker-wrap">
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-sm font-semibold text-gray-700">Target Set (Section) <span class="text-xs font-normal text-gray-400">(optional)</span></label>
-            <div class="flex items-center gap-2 text-xs">
-              <button type="button" onclick="selectAllSets(true)" class="text-primary-600 font-medium">Select All</button>
-              <span class="text-gray-300">|</span>
-              <button type="button" onclick="selectAllSets(false)" class="text-gray-500">Clear</button>
-            </div>
-          </div>
-          <div id="sets-checkbox-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 bg-gray-50 border border-gray-200 rounded-lg max-h-32 overflow-y-auto">
-            <p class="text-xs text-gray-400 col-span-full">Loading sets…</p>
-          </div>
-          <div class="flex items-center gap-2 mt-2">
-            <input id="custom-set-input" type="text" placeholder="Add set (e.g. Set C)…" class="flex-1 border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-            <button type="button" onclick="addCustomSet()" class="px-2.5 py-1.5 text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg border border-gray-200">+ Add</button>
-          </div>
-          <p class="text-xs text-gray-400 mt-1">Leave unchecked to apply to <strong>All Sets</strong>.</p>
-        </div>
-
         <div>
           <label class="block text-sm font-semibold text-gray-700 mb-1">Submission Deadline <span class="text-red-500">*</span></label>
           <input id="req-deadline" type="datetime-local" class="form-input" required>
@@ -214,7 +195,6 @@
 
     let requirements = [];
     let departments = [];
-    let knownSets = [];
     let searchTimer = null;
 
     function showAlert(msg, type = 'success') {
@@ -245,10 +225,7 @@
 
     async function loadMeta() {
       try {
-        const [deptRes, metaRes] = await Promise.all([
-          get('/api/v1/departments'),
-          get('/api/v1/activities/meta/sets'),
-        ]);
+        const deptRes = await get('/api/v1/departments');
         departments = deptRes.data || [];
         const filterDept = document.getElementById('f-dept');
         const modalDept = document.getElementById('req-dept');
@@ -258,40 +235,7 @@
           filterDept.appendChild(opt1);
           modalDept.appendChild(opt2);
         });
-
-        const setsData = metaRes.data?.sets || [];
-        knownSets = [...new Set(setsData.map(s => s.set_name).filter(Boolean))].sort();
-        renderSetCheckboxes();
       } catch (_) {}
-    }
-
-    function renderSetCheckboxes(selected = []) {
-      const container = document.getElementById('sets-checkbox-grid');
-      if (!knownSets.length) {
-        container.innerHTML = '<p class="text-xs text-gray-400 col-span-full">No sets found. Add one below if needed.</p>';
-        return;
-      }
-      const selSet = new Set(selected.map(s => s.toLowerCase()));
-      container.innerHTML = knownSets.map(s => `
-        <label class="flex items-center gap-2 p-1.5 rounded bg-white border border-gray-200 text-xs text-gray-700 hover:bg-gray-100 cursor-pointer">
-          <input type="checkbox" name="target_set" value="${esc(s)}" ${selSet.has(s.toLowerCase()) ? 'checked' : ''} class="set-checkbox rounded border-gray-300 text-primary-600">
-          <span class="truncate font-medium">${esc(s)}</span>
-        </label>`).join('');
-    }
-
-    function selectAllSets(checked) {
-      document.querySelectorAll('.set-checkbox').forEach(cb => { cb.checked = checked; });
-    }
-
-    function addCustomSet() {
-      const input = document.getElementById('custom-set-input');
-      const val = input.value.trim();
-      if (!val) return;
-      if (!knownSets.includes(val)) knownSets.push(val);
-      const existingChecked = Array.from(document.querySelectorAll('.set-checkbox:checked')).map(c => c.value);
-      existingChecked.push(val);
-      renderSetCheckboxes(existingChecked);
-      input.value = '';
     }
 
     async function loadRequirements() {
@@ -342,7 +286,7 @@
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded text-xs font-bold ${STAGE_BADGE[stageKey] || 'bg-gray-100 text-gray-700'}">${esc(STAGE_LABEL[stageKey] || stageKey)}</span>
                   <span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">${esc(a.department_code || 'All Programs')}</span>
-                  <span class="px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">${esc(a.set_name || 'All Sets')}</span>
+                  ${a.set_name ? `<span class="px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700 border border-purple-100">${esc(a.set_name)}</span>` : ''}
                 </div>
                 <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${isPast ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}">
                   ${isPast ? 'Past Due' : 'Open'}
@@ -394,7 +338,6 @@
 
     function openReqModal(id = null) {
       document.getElementById('req-error').classList.add('hidden');
-      document.getElementById('custom-set-input').value = '';
 
       if (id) {
         const a = requirements.find(x => x.id === id);
@@ -408,8 +351,6 @@
         document.getElementById('req-description').value = a.description || '';
         const d = new Date(a.deadline);
         document.getElementById('req-deadline').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        if (a.set_name && !knownSets.includes(a.set_name)) knownSets.push(a.set_name);
-        renderSetCheckboxes(a.set_name ? [a.set_name] : []);
       } else {
         document.getElementById('req-modal-title').textContent = 'Add Defense Requirement';
         document.getElementById('req-id').value = '';
@@ -422,7 +363,6 @@
         d.setDate(d.getDate() + 7);
         d.setHours(23, 59, 0, 0);
         document.getElementById('req-deadline').value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        renderSetCheckboxes([]);
       }
       document.getElementById('req-modal').classList.remove('hidden');
     }
@@ -444,10 +384,6 @@
         .split('\n').map(s => s.trim()).filter(Boolean);
       const deadlineRaw = document.getElementById('req-deadline').value;
 
-      const checkedSets = Array.from(document.querySelectorAll('.set-checkbox:checked')).map(c => c.value.trim()).filter(Boolean);
-      const customSet = document.getElementById('custom-set-input').value.trim();
-      if (customSet && !checkedSets.includes(customSet)) checkedSets.push(customSet);
-
       if (!title || !deadlineRaw) {
         errEl.textContent = 'Requirement title and deadline are required.';
         errEl.classList.remove('hidden');
@@ -462,7 +398,6 @@
           await patch(`/api/v1/activities/${id}`, {
             defense_type,
             department_id,
-            set_name: checkedSets[0] || null,
             title,
             description,
             required_documents,
@@ -473,8 +408,6 @@
           await post('/api/v1/activities', {
             defense_type,
             department_id,
-            set_names: checkedSets.length ? checkedSets : null,
-            set_name: checkedSets.length === 1 ? checkedSets[0] : null,
             title,
             description,
             required_documents,
